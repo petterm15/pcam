@@ -176,7 +176,10 @@ const mReq = (mode, fn) => mdb().then(d => new Promise((res, rej) => { const t =
 const keepMedia = () => localStorage.getItem('pcam.keepMedia') !== '0';
 async function storeMedia(a) {
   if (!keepMedia() || !a.file || a._stored) return; a._stored = true;
-  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); await mReq('readwrite', s => s.put({ id: a.id, name: a.name, size: a.size, type: a.type, blob: a.file })); }
+  try {
+    // don't let one huge 4K file fill the phone: keep it only if it fits comfortably
+    if (navigator.storage && navigator.storage.estimate) { const e = await navigator.storage.estimate(); if (e.quota && a.size > (e.quota - e.usage) * .5) { a._stored = false; status(`${a.name} is too big to keep on this device (${(a.size / 1e9).toFixed(1)} GB) — it works now, but you'll re-import it after closing.`); return; } }
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); await mReq('readwrite', s => s.put({ id: a.id, name: a.name, size: a.size, type: a.type, blob: a.file })); }
   catch (e) { a._stored = false; console.warn(e); status(`Couldn't keep ${a.name} on this device (${e.name === 'QuotaExceededError' ? 'storage full' : e.message}) — you'll need to re-import it after a reload.`); }
 }
 const _readyM = ready;

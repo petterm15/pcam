@@ -241,7 +241,7 @@ function gradePanel(o) {
     <h3>LUT</h3>
     ${field('LUT', `<select id="lutSel"><option value="">None</option>${L.map(n => `<option ${o.lut === n ? 'selected' : ''}>${n.replace(/</g, '&lt;')}</option>`).join('')}</select>`)}
     ${field('Strength', `<input type="range" min="0" max="1" step=".01" id="lutMix" value="${o.lutMix ?? 1}">`)}
-    <div class="row"><button class="small" id="lutImp">Import .cube LUT</button><input type="file" id="lutFile" accept=".cube" hidden></div>`;
+    <div class="row"><button class="small" id="lutImp">Import .cube LUT</button><input type="file" id="lutFile" accept=".cube" class="fileIn"></div>`;
 }
 function drawWheel(cv, val) {
   const x = cv.getContext('2d'), r = cv.width / 2;

@@ -582,15 +582,25 @@ function loadAssetEl(a, autoAdd) {
   if (a.type === 'image') {
     const img = new Image(); img.onload = () => { a.el = img; a.w = img.naturalWidth; a.h = img.naturalHeight; a.duration = a.duration || 3; ready(a, autoAdd); }; img.onerror = () => status(/\.hei[cf]$/i.test(a.name) ? `${a.name} is an iPhone HEIC photo this browser can't open. On the iPhone: Settings → Camera → Formats → Most Compatible, or share it as JPEG.` : 'Could not open ' + a.name); img.src = a.url; return;
   }
-  const v = document.createElement('video'); v.preload = 'auto'; v.playsInline = true; v.src = a.url;
-  v.addEventListener('loadeddata', () => {
+  const v = document.createElement('video'); v.preload = 'auto'; v.playsInline = true;
+  v.setAttribute('playsinline', ''); v.setAttribute('webkit-playsinline', '');
+  // iPhone Safari loads only metadata for videos that aren't on screen and never fires 'loadeddata'
+  // until a frame is requested — so we ask for one (seek) and accept whichever event comes first.
+  let done = false;
+  const go = () => {
+    if (done || !v.videoWidth && a.type === 'video' && v.readyState < 1) return; done = true; clearTimeout(slow);
     if (a.type === 'video' && !v.videoWidth) { status(`${a.name}: this browser can play its sound but not its picture. It's probably iPhone HEVC video. Use Safari, or set iPhone Settings → Camera → Formats → Most Compatible.`); }
     a.el = v; a.w = v.videoWidth || 1080; a.h = v.videoHeight || 1920;
-    if (isFinite(v.duration)) { a.duration = v.duration; return ready(a, autoAdd); }
+    if (isFinite(v.duration) && v.duration > 0) { a.duration = v.duration; return ready(a, autoAdd); }
     // recorded files (voiceover) report no duration until you seek to the end
     v.addEventListener('durationchange', function f() { if (!isFinite(v.duration)) return; v.removeEventListener('durationchange', f); a.duration = v.duration; v.currentTime = 0; ready(a, autoAdd); });
     v.currentTime = 1e7;
-  }, { once: true });
+  };
+  v.addEventListener('loadeddata', go, { once: true });
+  v.addEventListener('loadedmetadata', () => { if (v.readyState < 2) { try { v.currentTime = Math.min(.05, (v.duration || 1) / 2); } catch (e) { } } setTimeout(go, 1200); }, { once: true });
+  v.addEventListener('seeked', function f() { v.removeEventListener('seeked', f); go(); });
+  const slow = setTimeout(() => { if (!done) status(`Still opening ${a.name}… big 4K files from a phone can take a while.`); }, 6000);
+  v.src = a.url; v.load();
   v.addEventListener('seeked', () => { if (!playing) draw(); });
   v.addEventListener('error', () => status('Could not decode ' + a.name + (/\.mov$/i.test(a.name) ? ' — iPhone HEVC video needs Safari (or Chrome/Edge with HEVC support). Or film with Settings → Camera → Formats → Most Compatible.' : ' (try an MP4/H.264 file).')));
 }
@@ -1352,7 +1362,7 @@ draft.addEventListener('dblclick', () => { const t = $('#inspector textarea'); i
 
 /* ---------------- wiring ---------------- */
 $('#bImport').onclick = $('#drop').onclick = () => $('#file').click();
-$('#file').onchange = e => { addFiles([...e.target.files]); e.target.value = ''; };
+$('#file').onchange = e => { const fs = [...e.target.files]; if (fs.length) status(`Opening ${fs.length} file${fs.length > 1 ? 's' : ''}…`); addFiles(fs); e.target.value = ''; };
 ['dragover', 'dragenter'].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); $('#drop').classList.add('hover'); }));
 ['dragleave', 'drop'].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); $('#drop').classList.remove('hover'); }));
 document.addEventListener('drop', e => addFiles([...e.dataTransfer.files]));

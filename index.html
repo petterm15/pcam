@@ -159,6 +159,7 @@ button.pv{padding:3px 6px;flex:none}
 .stk img{width:100%;height:100%;object-fit:cover;display:block}.stk span{position:absolute;top:4px;left:4px;background:rgba(0,0,0,.7);font-size:10px;padding:1px 5px;border-radius:4px}
 .stkb{position:absolute;left:0;right:0;bottom:0;display:flex;gap:3px;padding:4px;background:linear-gradient(transparent,rgba(0,0,0,.8))}.stkb button{flex:1;padding:4px 2px;font-size:10.5px}
 @media (pointer:coarse){.blk{height:40px}.blk .h{width:18px}.blk .h::after{content:'';position:absolute;top:30%;bottom:30%;left:50%;width:2px;margin-left:-1px;background:rgba(255,255,255,.6);border-radius:2px}button.small{min-height:34px}#ruler .mark{width:4px}.kfb{min-width:28px;min-height:28px}input[type=range]{min-height:26px}}
+.fileIn{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none;left:-9999px}
 #ruler .beat{position:absolute;top:0;width:1px;height:6px;background:#fff;opacity:.55;pointer-events:none}
 #curveEd{width:100%;height:auto;border:1px solid var(--line);border-radius:6px;cursor:crosshair;touch-action:none;margin-top:6px}
 </style>
@@ -190,7 +191,7 @@ button.pv{padding:3px 6px;flex:none}
     <aside id="left">
       <h3>Clips</h3>
       <div id="drop">Drop video / audio files here<br><span class="hint">or click to browse</span></div>
-      <input type="file" id="file" multiple accept="video/*,audio/*,image/*" hidden>
+      <input type="file" id="file" multiple accept="video/*,audio/*,image/*" class="fileIn">
       <div id="bin"></div>
       <h3>Script</h3>
       <textarea id="scriptIn" rows="7" placeholder="Type or paste your script here.&#10;One line = one caption / shot.&#10;&#10;e.g.&#10;This is how I edit my videos&#10;Step one: cut the boring parts"></textarea>
@@ -236,14 +237,14 @@ button.pv{padding:3px 6px;flex:none}
       <button class="small" id="bText" title="T">T + Text</button>
       <button class="small" id="bCaps" title="Transcribe speech into timed captions">✦ Auto-captions</button>
       <button class="small" id="bSrt">Import captions (.srt)</button>
-      <input type="file" id="srtFile" accept=".srt,.vtt,.txt" hidden>
-      <input type="file" id="projFile" accept=".json,application/json" hidden>
+      <input type="file" id="srtFile" accept=".srt,.vtt,.txt" class="fileIn">
+      <input type="file" id="projFile" accept=".json,application/json" class="fileIn">
       <button class="small" id="bSilence" title="Cut pauses & silences from the selected clip">✦ Cut silences</button>
       <button class="small" id="bLayer" title="Overlays, picture-in-picture, logos, shapes, blur boxes, stickers">⧉ Layers</button>
       <button class="small" id="bScope" title="Histogram, waveform, RGB parade, vectorscope">Scopes</button>
       <button class="small" id="bSfx" title="Sound effects library: built-in, your saved sounds, and online">♫ SFX</button>
       <button class="small" id="bMusic" title="Add music or your own sound files to the audio track">♪ Music</button>
-      <input type="file" id="musicFile" accept="audio/*,video/*" multiple hidden>
+      <input type="file" id="musicFile" accept="audio/*,video/*" multiple class="fileIn">
       <button class="small" id="bVo" title="Record your voice while the edit plays">● Voiceover</button>
       <label class="hint" style="white-space:nowrap"><input type="checkbox" id="snapOn" checked> snap</label>
       <label class="hint" style="white-space:nowrap" title="When clips get shorter, longer or deleted, move text, audio, layers and markers with them"><input type="checkbox" id="rippleOn"> ripple</label>

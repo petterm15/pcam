@@ -375,7 +375,7 @@ function wireGeneric(el) {
 function layersPanel() {
   const media = Object.values(assets).filter(a => !a.missing && (a.type === 'video' || a.type === 'image'));
   return `<h3 id="layersHead">Layers <span class="hint">(overlays on top of the video)</span></h3>
-    <div class="row" style="flex-wrap:wrap"><button class="small acc" id="lyAddFile">+ Video / image overlay</button><input type="file" id="lyFile" accept="video/*,image/*" multiple hidden></div>
+    <div class="row" style="flex-wrap:wrap"><button class="small acc" id="lyAddFile">+ Video / image overlay</button><input type="file" id="lyFile" accept="video/*,image/*" multiple class="fileIn"></div>
     ${media.length ? `<div class="hint" style="margin-bottom:4px">or use a clip you already imported:</div><div class="chips">${media.map(a => `<span class="chip" data-lyasset="${a.id}">⧉ ${a.name.replace(/</g, '&lt;')}</span>`).join('')}</div>` : ''}
     <div class="hint" style="margin:4px 0">Shapes</div><div class="chips">${Object.entries(SHAPES).map(([k, v]) => `<span class="chip" data-lyshape="${k}">${v}</span>`).join('')}</div>
     <div class="hint" style="margin:4px 0">Hide things</div><div class="chips"><span class="chip" data-lycensor="blur">Blur box</span><span class="chip" data-lycensor="pixelate">Pixelate box</span><span class="chip" data-lycensor="black">Black box</span><span class="chip" data-lyfaces>Blur all faces (auto)</span></div>
