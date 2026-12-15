@@ -5,7 +5,7 @@
 
 /* ================= audio effects chain (per clip / audio item) ================= */
 const VOICE_FX = { none: 'None', robot: 'Robot', phone: 'Phone call', radio: 'Old radio', megaphone: 'Megaphone', echo: 'Echo', hall: 'Big hall', underwater: 'Underwater', deep: 'Deep voice (darker)', chipmunk: 'Thin voice (brighter)' };
-const AFX_KEYS = ['eqLow', 'eqMid', 'eqHigh', 'denoise', 'enhance', 'voiceFx'];
+const AFX_KEYS = ['eqLow', 'eqMid', 'eqHigh', 'denoise', 'enhance', 'voiceFx', 'normGain', 'limit'];
 let hallIR = null;
 function makeIR(ctx, secs = 2.2, decay = 3) {
   const n = Math.floor(ctx.sampleRate * secs), b = ctx.createBuffer(2, n, ctx.sampleRate);
@@ -15,7 +15,8 @@ function makeIR(ctx, secs = 2.2, decay = 3) {
 function distCurve(k) { const n = 1024, c = new Float32Array(n); for (let i = 0; i < n; i++) { const x = i * 2 / n - 1; c[i] = (1 + k) * x / (1 + k * Math.abs(x)); } return c; }
 HOOKS.audioChain = () => {
   const ctx = audioCtx;
-  const input = ctx.createGain(), output = ctx.createGain();
+  const input = ctx.createGain(), output = ctx.createGain(), post = ctx.createGain(), lim = ctx.createDynamicsCompressor();
+  post.connect(lim); lim.connect(output);
   const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 20;
   const low = ctx.createBiquadFilter(); low.type = 'lowshelf'; low.frequency.value = 200;
   const mid = ctx.createBiquadFilter(); mid.type = 'peaking'; mid.frequency.value = 1500; mid.Q.value = .8;
@@ -36,19 +37,19 @@ HOOKS.audioChain = () => {
       const ring = N(ctx.createGain()); ring.gain.value = 0; const osc = N(ctx.createOscillator()); osc.frequency.value = 55; osc.type = 'square';
       const depth = N(ctx.createGain()); depth.gain.value = 1; osc.connect(depth); depth.connect(ring.gain); osc.start();
       const dl = N(ctx.createDelay(.05)); dl.delayTime.value = .012; const fb = N(ctx.createGain()); fb.gain.value = .45;
-      makeup.connect(ring); ring.connect(dl); dl.connect(fb); fb.connect(dl); ring.connect(output); dl.connect(output);
-    } else if (kind === 'phone') { const b = bp(1700, 1.1), s = shaper(8), g = N(ctx.createGain()); g.gain.value = .6; makeup.connect(b); b.connect(s); s.connect(g); g.connect(output); }
-    else if (kind === 'radio') { const b = bp(1400, .7), s = shaper(20), g = N(ctx.createGain()); g.gain.value = .45; makeup.connect(b); b.connect(s); s.connect(g); g.connect(output); }
-    else if (kind === 'megaphone') { const b = bp(1800, 2), s = shaper(60), g = N(ctx.createGain()); g.gain.value = .35; makeup.connect(b); b.connect(s); s.connect(g); g.connect(output); }
-    else if (kind === 'underwater') { const l = N(ctx.createBiquadFilter()); l.type = 'lowpass'; l.frequency.value = 450; l.Q.value = 6; makeup.connect(l); l.connect(output); }
-    else if (kind === 'deep') { const l = N(ctx.createBiquadFilter()); l.type = 'lowshelf'; l.frequency.value = 250; l.gain.value = 9; const h = N(ctx.createBiquadFilter()); h.type = 'lowpass'; h.frequency.value = 3500; makeup.connect(l); l.connect(h); h.connect(output); }
-    else if (kind === 'chipmunk') { const l = N(ctx.createBiquadFilter()); l.type = 'highpass'; l.frequency.value = 600; const h = N(ctx.createBiquadFilter()); h.type = 'highshelf'; h.frequency.value = 3000; h.gain.value = 8; makeup.connect(l); l.connect(h); h.connect(output); }
+      makeup.connect(ring); ring.connect(dl); dl.connect(fb); fb.connect(dl); ring.connect(post); dl.connect(post);
+    } else if (kind === 'phone') { const b = bp(1700, 1.1), s = shaper(8), g = N(ctx.createGain()); g.gain.value = .6; makeup.connect(b); b.connect(s); s.connect(g); g.connect(post); }
+    else if (kind === 'radio') { const b = bp(1400, .7), s = shaper(20), g = N(ctx.createGain()); g.gain.value = .45; makeup.connect(b); b.connect(s); s.connect(g); g.connect(post); }
+    else if (kind === 'megaphone') { const b = bp(1800, 2), s = shaper(60), g = N(ctx.createGain()); g.gain.value = .35; makeup.connect(b); b.connect(s); s.connect(g); g.connect(post); }
+    else if (kind === 'underwater') { const l = N(ctx.createBiquadFilter()); l.type = 'lowpass'; l.frequency.value = 450; l.Q.value = 6; makeup.connect(l); l.connect(post); }
+    else if (kind === 'deep') { const l = N(ctx.createBiquadFilter()); l.type = 'lowshelf'; l.frequency.value = 250; l.gain.value = 9; const h = N(ctx.createBiquadFilter()); h.type = 'lowpass'; h.frequency.value = 3500; makeup.connect(l); l.connect(h); h.connect(post); }
+    else if (kind === 'chipmunk') { const l = N(ctx.createBiquadFilter()); l.type = 'highpass'; l.frequency.value = 600; const h = N(ctx.createBiquadFilter()); h.type = 'highshelf'; h.frequency.value = 3000; h.gain.value = 8; makeup.connect(l); l.connect(h); h.connect(post); }
     else if (kind === 'echo' || kind === 'hall') {
-      makeup.connect(output); const wet = N(ctx.createGain());
+      makeup.connect(post); const wet = N(ctx.createGain());
       if (kind === 'echo') { const d = N(ctx.createDelay(1)); d.delayTime.value = .32; const fb = N(ctx.createGain()); fb.gain.value = .42; makeup.connect(d); d.connect(fb); fb.connect(d); d.connect(wet); wet.gain.value = .55; }
       else { const cv = N(ctx.createConvolver()); cv.buffer = hallIR || (hallIR = makeIR(ctx)); makeup.connect(cv); cv.connect(wet); wet.gain.value = .5; }
-      wet.connect(output);
-    } else makeup.connect(output);
+      wet.connect(post);
+    } else makeup.connect(post);
   };
   setFx('none');
   let lastKey = '';
@@ -65,10 +66,12 @@ HOOKS.audioChain = () => {
       makeup.gain.value = en ? 1.6 : 1;
       if (en && !dn) hp.frequency.value = 80;
       setFx(item.voiceFx || 'none');
+      post.gain.value = Math.pow(10, (item.normGain || 0) / 20);
+      const L = !!item.limit; lim.threshold.value = L ? -1.5 : 0; lim.knee.value = 0; lim.ratio.value = L ? 20 : 1; lim.attack.value = .002; lim.release.value = .12;
     }
   };
 };
-ATTR_KEYS.push(...AFX_KEYS);
+ATTR_KEYS.push(...AFX_KEYS.filter(k => k !== 'normGain' && k !== 'limit'));
 const db = v => `<input type="range" min="-15" max="15" step="1" data-k="${v[0]}" value="${v[1] || 0}"><span class="v" data-v="${v[0]}">${(+(v[1] || 0)).toFixed(0)}</span>`;
 function audioFxPanel(o) {
   return `<h3 id="afxHead">Audio effects</h3>

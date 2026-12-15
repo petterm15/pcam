@@ -3,6 +3,8 @@
 A video editor that runs entirely in your browser, with a black-and-white interface. The raw clip and the edited draft sit side by side.
 
 - **Command box:** type edits in plain English, e.g. `cut at 5 then black and white then add text "Wait for it"`. Type `help` for the full list. Commands it can't do yet are saved as notes for Claude.
+- **Edit by text:** the transcript shows every word. Select words and delete them to cut that part of the video. One click removes filler words (um, uh…) and long pauses.
+- **One-click first draft:** captions, filler and pause removal, punch-in zooms, music ducking and loudness fixed in one go.
 - **Script panel:** write your script, put it on screen line by line, fix auto-captions to match it, or use the teleprompter while recording a voiceover.
 - **Editing:** split, trim (Q/W), freeze frame, speed 0.1–8x, cut silences, ripple delete of a time range, copy and paste of clips and attributes, magnetic snapping.
 - **Layers:** unlimited stacked tracks for overlays and picture-in-picture (video or image), logos, shapes, stickers, a progress bar, and blur, pixelate or black boxes (including automatic face blur). Each layer has green screen, background removal, masks, blend modes, borders, shadows and in/out animations.
@@ -18,7 +20,9 @@ A video editor that runs entirely in your browser, with a black-and-white interf
 - **Sound effects:** 18 built-in sounds generated on the device, which work offline: whoosh, riser, boom, bass drop, pop, ding, glitch, typing, record scratch and more. *My library* keeps your saved sounds offline. *Online* searches Freesound.org and needs a free API key. Sounds can be placed on every cut, text or caption automatically.
 - **Audio track:** music and sound effects with waveforms, volume, fades, ducking under speech, and voiceover recording.
 - **Text and captions:** auto-captions (Whisper, on-device), 9 text styles, 16 in and 5 out animations, 17 fonts, text behind the subject (AI cut-out).
-- **Export:** MP4 at 720p, 1080p or 1440p and 24, 30 or 60 fps. You can save and open project files.
+- **Export:** MP4 at 720p, 1080p or 1440p and 24, 30 or 60 fps. On a phone, the share sheet saves the video to Photos or sends it straight to TikTok or Instagram. Also exports captions as .srt, a GIF, audio only (WAV) and a cover image with a headline. Fix loudness sets speech to −14 LUFS. You can save and open project files.
+- **Stock footage:** search free Pexels videos and photos (free API key) and add them as clips or full-screen b-roll.
+- **On your phone:** imported clips are kept on the device, so projects reopen without re-importing. Pinch to zoom the timeline; long-press a clip for a menu.
 
 **Open it:** https://petterm15.github.io/pcam/. On a phone, use "Add to Home Screen" or "Install app".
 

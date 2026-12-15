@@ -49,7 +49,7 @@ const assets = {};            // id -> {id,name,size,type,url,el,duration,w,h,th
 let sel = null;               // {kind:'clip'|'text'|'aud'|'layer', id}
 let multi = [];               // extra selected items (shift-click) [{kind,id}]
 // extension points used by layers.js / grade.js / extras.js
-const HOOKS = { filter: [], source: [], frame: [], frameEnd: [], text: [], layers: [], afterFx: [], afterDraw: [], tick: [], stop: [], timeline: [], audioChain: null, clipAudio: [] };
+const HOOKS = { exported: [], filter: [], source: [], frame: [], frameEnd: [], text: [], layers: [], afterFx: [], afterDraw: [], tick: [], stop: [], timeline: [], audioChain: null, clipAudio: [] };
 let T = 0, playing = false, activeClip = null;
 const undoStack = [], redoStack = [];
 let lastSnap = 0;
@@ -938,6 +938,7 @@ async function exportVideo() {
     const ext = mime.includes('mp4') ? 'mp4' : 'webm';
     const a = document.createElement('a'); a.href = url; a.download = `pcam-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.${ext}`; a.click();
     exporting = false; resize(); busy(false); status(`Exported ${ext.toUpperCase()} (${(blob.size / 1e6).toFixed(1)} MB) — check your Downloads.`);
+    for (const f of HOOKS.exported) f(blob, a.download);
   };
   T = 0; activeClip = null; syncMedia(true);
   await new Promise(r => setTimeout(r, 400));

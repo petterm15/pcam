@@ -148,6 +148,17 @@ button.pv{padding:3px 6px;flex:none}
 #busy{position:fixed;inset:0;background:rgba(0,0,0,.75);display:none;align-items:center;justify-content:center;z-index:60;font-size:16px}
 #scopes{position:absolute;right:8px;bottom:8px;width:240px;height:135px;border:1px solid var(--line);border-radius:6px;display:none;pointer-events:none;z-index:3}
 .wheels{display:flex;gap:6px;justify-content:space-between}.wh{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;color:var(--dim)}.wh canvas{width:74px;height:74px;border-radius:50%;cursor:crosshair;touch-action:none}.wh input{width:74px}
+#tx{max-height:180px;overflow:auto;font-size:12.5px;line-height:1.6;border:1px solid var(--line);border-radius:6px;padding:6px 8px;user-select:text;-webkit-user-select:text;outline:none}
+.txw{cursor:pointer;border-radius:3px}.txw:hover{background:var(--panel2)}.txw.cur{background:#fff;color:#000}.txw.fill{color:var(--dim);text-decoration:underline dotted}
+.txw::selection{background:#ff4d4d;color:#fff}.txgap{color:var(--dim);cursor:pointer;padding:0 2px}.txgap:hover{color:#fff}
+#toast{position:fixed;left:50%;bottom:22px;transform:translate(-50%,40px);opacity:0;pointer-events:none;transition:.25s;display:flex;gap:8px;align-items:center;background:#111;border:1px solid var(--line);border-radius:10px;padding:8px 10px;z-index:50;font-size:13px}
+#toast.on{transform:translate(-50%,0);opacity:1;pointer-events:auto}
+#ctxMenu{position:fixed;display:none;flex-direction:column;background:#0d0d0d;border:1px solid var(--line);border-radius:10px;padding:4px;z-index:60;min-width:190px;box-shadow:0 10px 30px rgba(0,0,0,.6)}
+#ctxMenu button{background:none;border:0;text-align:left;padding:10px 12px;border-radius:7px;font-size:14px;color:var(--text)}#ctxMenu button:hover{background:var(--panel2)}#ctxMenu button.danger{color:#ff6b6b}
+.stockgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px;max-height:320px;overflow:auto}.stk{position:relative;border-radius:6px;overflow:hidden;background:var(--panel2);aspect-ratio:3/4}
+.stk img{width:100%;height:100%;object-fit:cover;display:block}.stk span{position:absolute;top:4px;left:4px;background:rgba(0,0,0,.7);font-size:10px;padding:1px 5px;border-radius:4px}
+.stkb{position:absolute;left:0;right:0;bottom:0;display:flex;gap:3px;padding:4px;background:linear-gradient(transparent,rgba(0,0,0,.8))}.stkb button{flex:1;padding:4px 2px;font-size:10.5px}
+@media (pointer:coarse){.blk{height:40px}.blk .h{width:18px}.blk .h::after{content:'';position:absolute;top:30%;bottom:30%;left:50%;width:2px;margin-left:-1px;background:rgba(255,255,255,.6);border-radius:2px}button.small{min-height:34px}#ruler .mark{width:4px}.kfb{min-width:28px;min-height:28px}input[type=range]{min-height:26px}}
 #ruler .beat{position:absolute;top:0;width:1px;height:6px;background:#fff;opacity:.55;pointer-events:none}
 #curveEd{width:100%;height:auto;border:1px solid var(--line);border-radius:6px;cursor:crosshair;touch-action:none;margin-top:6px}
 </style>
@@ -266,6 +277,7 @@ button.pv{padding:3px 6px;flex:none}
 <script src="sfx.js"></script>
 <script src="grade.js"></script>
 <script src="extras.js"></script>
+<script src="more.js"></script>
 <script>
   // phone layout tabs
   document.getElementById('app').appendChild(document.getElementById('mtabs'));
