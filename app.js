@@ -49,7 +49,7 @@ const assets = {};            // id -> {id,name,size,type,url,el,duration,w,h,th
 let sel = null;               // {kind:'clip'|'text'|'aud'|'layer', id}
 let multi = [];               // extra selected items (shift-click) [{kind,id}]
 // extension points used by layers.js / grade.js / extras.js
-const HOOKS = { source: [], frame: [], frameEnd: [], text: [], layers: [], afterFx: [], afterDraw: [], tick: [], stop: [], timeline: [], audioChain: null, clipAudio: [] };
+const HOOKS = { filter: [], source: [], frame: [], frameEnd: [], text: [], layers: [], afterFx: [], afterDraw: [], tick: [], stop: [], timeline: [], audioChain: null, clipAudio: [] };
 let T = 0, playing = false, activeClip = null;
 const undoStack = [], redoStack = [];
 let lastSnap = 0;
@@ -291,6 +291,7 @@ function drawFrame(t) {
       if (C.sat) f += ` saturate(${1 + C.sat})`;
       if (C.hue) f += ` hue-rotate(${C.hue}deg)`;
       if (C.blurAmt) f += ` blur(${C.blurAmt * W / 1080}px)`;
+      for (const h of HOOKS.filter) f += h(C) || '';
       const prog = len ? L / len : 0, mode = C.fit || 'cover';
       if (mode === 'blur') { fctx.filter = (f + ` blur(${40 * W / 1080}px) brightness(.7)`).trim(); coverDraw(fctx, src, sw, sh, W, H, { ...C, zoom: 1.15, zoomEnd: null, transition: 'cut', outro: 'none', shake: 0 }, prog, 'cover'); }
       fctx.filter = f.trim() || 'none';
