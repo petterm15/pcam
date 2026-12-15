@@ -200,6 +200,8 @@ function showHelp() {
     'add text "Wait for it" at 2 for 3', 'add title How I edit', 'text bigger / text up / text yellow / font Anton / text behind subject',
     'generate captions / captions bigger / captions yellow / 2 words per caption / fix captions with script',
     'script to text / teleprompter', 'mute / volume 50% / music volume 30% / fade music / duck music / voiceover',
+    'add whoosh / add boom at 3 / whoosh on every cut / pop on every text / remove sound effects',
+    'search sounds crowd cheer (online library)',
     'grain / vignette / cinema bars', 'format 16:9 / tiktok / square', 'next clip / clip 3 / go to 0:12 / play / pause', 'cut silences / undo / export',
     'chain them: "cut at 5 then black and white then add text Hi"'];
   modal('Commands PCAM understands', 'Type these in the command box (works offline). Anything else is saved as a note for Claude.', ex.join('\n'), () => {});

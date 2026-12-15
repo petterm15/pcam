@@ -129,6 +129,12 @@ kbd{background:#1a1a1a;border:1px solid #3a3a3a;border-radius:4px;padding:0 4px;
 #prompter{display:none;position:absolute;left:0;right:0;top:22px;bottom:0;margin:auto;max-width:100%;overflow:hidden;background:rgba(0,0,0,.55);pointer-events:none;border-radius:8px}
 #prompter div{padding:45% 8% 60%;font-size:22px;line-height:1.5;font-weight:700;white-space:pre-wrap;text-align:center}
 @media (max-width:820px){#cmdbar{padding:5px 6px}#cmdbar .cmdk{display:none}#cmdbar input{font-size:16px}}
+.sfxgrid{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-bottom:6px}
+.sfx{display:flex;gap:3px}.sfx button:first-child{flex:1;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sfxrow{display:flex;gap:5px;align-items:center;padding:5px 0;border-bottom:1px solid var(--line)}
+.sfxrow .nm{flex:1;min-width:0}.sfxrow .nm b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sfxrow .nm .hint{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+button.pv{padding:3px 6px;flex:none}
+#libList,#fsList{max-height:300px;overflow:auto;margin-bottom:6px}
 #busy{position:fixed;inset:0;background:rgba(0,0,0,.75);display:none;align-items:center;justify-content:center;z-index:60;font-size:16px}
 </style>
 </head>
@@ -208,7 +214,8 @@ kbd{background:#1a1a1a;border:1px solid #3a3a3a;border-radius:4px;padding:0 4px;
       <input type="file" id="srtFile" accept=".srt,.vtt,.txt" hidden>
       <input type="file" id="projFile" accept=".json,application/json" hidden>
       <button class="small" id="bSilence" title="Cut pauses & silences from the selected clip">✦ Cut silences</button>
-      <button class="small" id="bMusic" title="Add music or sound effects to the audio track">♪ Music</button>
+      <button class="small" id="bSfx" title="Sound effects library: built-in, your saved sounds, and online">♫ SFX</button>
+      <button class="small" id="bMusic" title="Add music or your own sound files to the audio track">♪ Music</button>
       <input type="file" id="musicFile" accept="audio/*,video/*" multiple hidden>
       <button class="small" id="bVo" title="Record your voice while the edit plays">● Voiceover</button>
       <label class="hint" style="white-space:nowrap"><input type="checkbox" id="snapOn" checked> snap</label>
@@ -236,6 +243,7 @@ kbd{background:#1a1a1a;border:1px solid #3a3a3a;border-radius:4px;padding:0 4px;
 
 <script src="app.js"></script>
 <script src="commands.js"></script>
+<script src="sfx.js"></script>
 <script>
   // phone layout tabs
   document.getElementById('app').appendChild(document.getElementById('mtabs'));

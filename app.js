@@ -328,7 +328,7 @@ let audioCtx = null, recDest = null;
 function ensureAudio(a) {
   if (!audioCtx) { audioCtx = new AudioContext(); recDest = audioCtx.createMediaStreamDestination(); }
   if (audioCtx.state === 'suspended') audioCtx.resume();
-  if (a && a.type !== 'image' && !a.node) {
+  if (a && a.el && a.type !== 'image' && !a.node) {
     a.node = audioCtx.createMediaElementSource(a.el); a.gain = audioCtx.createGain();
     a.node.connect(a.gain); a.gain.connect(audioCtx.destination); a.gain.connect(recDest);
   }
@@ -352,7 +352,7 @@ function tick(now) {
     const c = clipAt(T); const a = c && assets[c.asset];
     const dt = lastTick ? (now - lastTick) / 1000 : 0;
     const still = c && (a.type === 'image' || c.freeze);
-    if (!c) { stop(); }
+    if (!c || !a || !a.el) { stop(); }
     else if (still) { if (activeClip !== c.id) syncMedia(); T += dt; }
     else if (activeClip === c.id && !a.el.seeking && !a.el.paused) { T = c._s + (a.el.currentTime - c.in) / (c.speed || 1); }
     else if (activeClip !== c.id) syncMedia();
@@ -371,6 +371,7 @@ function tick(now) {
 }
 function play() {
   if (!S.clips.length) return;
+  if (S.clips.some(c => !assets[c.asset] || !assets[c.asset].el)) return status('Re-import your clips first (same files) — they need relinking after a reload.');
   if (T >= layout() - .05) T = 0;
   playing = true; const c = clipAt(T); ensureAudio(c && assets[c.asset]);
   Object.values(assets).forEach(a => ensureAudio(a));
