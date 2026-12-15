@@ -1,6 +1,6 @@
 {
-  "name": "ClipDraft — video editor",
-  "short_name": "ClipDraft",
+  "name": "PCAM — video editor",
+  "short_name": "PCAM",
   "description": "Edit clips side by side: captions, text behind subject, looks, silence cutting. Runs on your device.",
   "start_url": "./",
   "scope": "./",

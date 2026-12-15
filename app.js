@@ -1,4 +1,4 @@
-/* ClipDraft — browser video editor with live raw-vs-draft preview,
+/* PCAM — browser video editor with live raw-vs-draft preview,
    text-behind-subject (AI person cutout), looks, silence cutting, notes, export. */
 'use strict';
 const $ = s => document.querySelector(s);
@@ -550,7 +550,7 @@ function wireCaptionPanel(el) {
 function exportForClaude() {
   layout();
   const out = {
-    _howto: 'ClipDraft project. Edit clips/texts/fx and paste back into "Apply Claude\'s edit". Times in seconds. Clip in/out are source-clip times; texts use timeline time. Positions x/y are 0-1 of the frame.',
+    _howto: 'PCAM project. Edit clips/texts/fx and paste back into "Apply Claude\'s edit". Times in seconds. Clip in/out are source-clip times; texts use timeline time. Positions x/y are 0-1 of the frame.',
     aspect: S.aspect, fx: S.fx,
     assets: Object.values(assets).map(a => ({ name: a.name, type: a.type, duration: +(a.duration || 0).toFixed(2) })),
     clips: S.clips.map(c => { const { id, _s, _e, _local, asset, ...r } = c; return { asset: assets[asset]?.name, timelineStart: +_s.toFixed(2), ...r, in: +c.in.toFixed(2), out: +c.out.toFixed(2) }; }),
@@ -591,7 +591,7 @@ async function exportVideo() {
     if (done) return; done = true;
     const blob = new Blob(chunks, { type: mime }); const url = URL.createObjectURL(blob);
     const ext = mime.includes('mp4') ? 'mp4' : 'webm';
-    const a = document.createElement('a'); a.href = url; a.download = `clipdraft-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.${ext}`; a.click();
+    const a = document.createElement('a'); a.href = url; a.download = `pcam-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.${ext}`; a.click();
     exporting = false; resize(); busy(false); status(`Exported ${ext.toUpperCase()} (${(blob.size / 1e6).toFixed(1)} MB) — check your Downloads.`);
   };
   T = 0; activeClip = null; syncMedia(true);

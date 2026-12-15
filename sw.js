@@ -1,5 +1,5 @@
-// ClipDraft offline support: app files + fonts + AI libraries/models are cached after first use.
-const APP = 'clipdraft-app-v2', LIBS = 'clipdraft-libs-v1';
+// PCAM offline support: app files + fonts + AI libraries/models are cached after first use.
+const APP = 'pcam-app-v3', LIBS = 'clipdraft-libs-v1';
 const SHELL = ['./', './index.html', './app.js', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
 const LIB_HOSTS = ['cdn.jsdelivr.net', 'fonts.googleapis.com', 'fonts.gstatic.com', 'storage.googleapis.com', 'huggingface.co', 'cdn-lfs.huggingface.co', 'cas-bridge.xethub.hf.co'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(APP).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
