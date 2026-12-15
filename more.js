@@ -173,9 +173,14 @@ HOOKS.exported.push((blob, name) => {
 let mediaDb = null;
 const mdb = () => mediaDb || (mediaDb = new Promise((res, rej) => { const r = indexedDB.open('pcam-media', 1); r.onupgradeneeded = () => r.result.createObjectStore('files', { keyPath: 'id' }); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }));
 const mReq = (mode, fn) => mdb().then(d => new Promise((res, rej) => { const t = d.transaction('files', mode), q = fn(t.objectStore('files')); t.oncomplete = () => res(q && q.result); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error || new Error('aborted')); }));
+const isPhone = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+// phones: copying a big video into browser storage can crash Safari's tab, so only small files are kept automatically
+const KEEP_MAX = isPhone ? 150e6 : 2e9;
 const keepMedia = () => localStorage.getItem('pcam.keepMedia') !== '0';
 async function storeMedia(a) {
-  if (!keepMedia() || !a.file || a._stored) return; a._stored = true;
+  if (!keepMedia() || !a.file || a._stored) return;
+  if (a.size > KEEP_MAX) { if (!a._keepWarned) { a._keepWarned = true; setTimeout(() => status(`${a.name} is ready. It's too big to keep on this ${isPhone ? 'phone' : 'device'} (${(a.size / 1e6).toFixed(0)} MB), so after closing PCAM you'll re-import it.`), 1500); } return; }
+  a._stored = true;
   try {
     // don't let one huge 4K file fill the phone: keep it only if it fits comfortably
     if (navigator.storage && navigator.storage.estimate) { const e = await navigator.storage.estimate(); if (e.quota && a.size > (e.quota - e.usage) * .5) { a._stored = false; status(`${a.name} is too big to keep on this device (${(a.size / 1e9).toFixed(1)} GB) — it works now, but you'll re-import it after closing.`); return; } }
@@ -183,7 +188,7 @@ async function storeMedia(a) {
   catch (e) { a._stored = false; console.warn(e); status(`Couldn't keep ${a.name} on this device (${e.name === 'QuotaExceededError' ? 'storage full' : e.message}) — you'll need to re-import it after a reload.`); }
 }
 const _readyM = ready;
-ready = function (a, autoAdd) { const r = _readyM(a, autoAdd); storeMedia(a); return r; };
+ready = function (a, autoAdd) { const r = _readyM(a, autoAdd); setTimeout(() => storeMedia(a), 4000); return r; };   // after the clip is on screen
 async function relinkStored() {
   const miss = Object.values(assets).filter(a => a.missing); if (!miss.length) return 0;
   let n = 0;
