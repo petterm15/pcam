@@ -73,6 +73,14 @@ h3:first-child{margin-top:0}
 .blk .h{position:absolute;top:0;bottom:0;width:7px;cursor:ew-resize;background:rgba(255,255,255,.12)}
 .blk .h.l{left:0}.blk .h.r{right:0}
 .blk .fx{opacity:.75;font-size:10px}
+.blk.lay{background:#2a2a2a;border:1px solid #cfcfcf;height:22px;top:4px}
+.blk .kfd{position:absolute;bottom:1px;width:6px;height:6px;background:#fff;transform:rotate(45deg);pointer-events:none;box-shadow:0 0 0 1px #000}
+#ruler .mark{position:absolute;top:0;width:3px;height:100%;margin-left:-1px;cursor:pointer;z-index:2}
+#ruler .mark span{position:absolute;left:4px;top:2px;font-size:10px;white-space:nowrap;background:#000;padding:0 3px;color:#fff}
+.tname .tt{display:inline-block;margin-left:5px;cursor:pointer;font-weight:400;color:#bbb;padding:0 2px}
+.tname .tt.on{color:#000;background:#fff;border-radius:3px}
+button.kfb{padding:0 5px;font-size:11px;border:none;background:none;color:#555;flex:none}
+button.kfb.some{color:#aaa}button.kfb.on{color:#fff}
 #playhead{position:absolute;top:0;bottom:0;width:2px;background:var(--acc);z-index:4;pointer-events:none}
 #playhead:before{content:"";position:absolute;top:0;left:-5px;border:6px solid transparent;border-top-color:var(--acc)}
 .row{display:flex;gap:6px;align-items:center;margin-bottom:6px}
@@ -135,6 +143,8 @@ kbd{background:#1a1a1a;border:1px solid #3a3a3a;border-radius:4px;padding:0 4px;
 .sfxrow .nm{flex:1;min-width:0}.sfxrow .nm b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sfxrow .nm .hint{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 button.pv{padding:3px 6px;flex:none}
 #libList,#fsList{max-height:300px;overflow:auto;margin-bottom:6px}
+.chips.sticks .chip{font-size:18px;padding:2px 6px}
+#bin .asset button{flex:none}
 #busy{position:fixed;inset:0;background:rgba(0,0,0,.75);display:none;align-items:center;justify-content:center;z-index:60;font-size:16px}
 </style>
 </head>
@@ -214,16 +224,20 @@ button.pv{padding:3px 6px;flex:none}
       <input type="file" id="srtFile" accept=".srt,.vtt,.txt" hidden>
       <input type="file" id="projFile" accept=".json,application/json" hidden>
       <button class="small" id="bSilence" title="Cut pauses & silences from the selected clip">✦ Cut silences</button>
+      <button class="small" id="bLayer" title="Overlays, picture-in-picture, logos, shapes, blur boxes, stickers">⧉ Layers</button>
       <button class="small" id="bSfx" title="Sound effects library: built-in, your saved sounds, and online">♫ SFX</button>
       <button class="small" id="bMusic" title="Add music or your own sound files to the audio track">♪ Music</button>
       <input type="file" id="musicFile" accept="audio/*,video/*" multiple hidden>
       <button class="small" id="bVo" title="Record your voice while the edit plays">● Voiceover</button>
       <label class="hint" style="white-space:nowrap"><input type="checkbox" id="snapOn" checked> snap</label>
+      <label class="hint" style="white-space:nowrap" title="When clips get shorter, longer or deleted, move text, audio, layers and markers with them"><input type="checkbox" id="rippleOn"> ripple</label>
+      <button class="small" id="bMark" title="M — marker at the playhead">◆ Marker</button>
       <div class="sp"></div>
       <span class="hint">zoom</span><input type="range" id="zoom" min="10" max="300" value="60" style="width:120px">
     </div>
     <div id="tlscroll"><div id="tlinner">
       <div id="ruler"></div>
+      <div id="trLwrap"></div>
       <div class="track" id="trV"><span class="tname">VIDEO</span></div>
       <div id="trTwrap"></div>
       <div id="trAwrap"></div>
@@ -243,6 +257,7 @@ button.pv{padding:3px 6px;flex:none}
 
 <script src="app.js"></script>
 <script src="commands.js"></script>
+<script src="layers.js"></script>
 <script src="sfx.js"></script>
 <script>
   // phone layout tabs
