@@ -160,6 +160,38 @@ button.pv{padding:3px 6px;flex:none}
 .stkb{position:absolute;left:0;right:0;bottom:0;display:flex;gap:3px;padding:4px;background:linear-gradient(transparent,rgba(0,0,0,.8))}.stkb button{flex:1;padding:4px 2px;font-size:10.5px}
 @media (pointer:coarse){.blk{height:40px}.blk .h{width:18px}.blk .h::after{content:'';position:absolute;top:30%;bottom:30%;left:50%;width:2px;margin-left:-1px;background:rgba(255,255,255,.6);border-radius:2px}button.small{min-height:34px}#ruler .mark{width:4px}.kfb{min-width:28px;min-height:28px}input[type=range]{min-height:26px}}
 .fileIn{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none;left:-9999px}
+#drow{display:flex;align-items:center;gap:6px;min-height:0;flex:1}
+#dbox{position:relative;overflow:hidden;border-radius:8px;box-shadow:0 0 0 1px var(--line);background:#000;flex:none;touch-action:none}
+#dbox canvas{max-width:none!important;max-height:none!important;border-radius:0!important;box-shadow:none!important;display:block}
+#dbox.zoomed{cursor:grab}#dbox.panning,#dbox.panning canvas{cursor:grabbing}
+#zbar{display:flex;flex-direction:column;align-items:center;gap:4px;flex:none}
+#zbar input.vert{writing-mode:vertical-lr;direction:rtl;width:24px;height:min(140px,30vh);min-height:0;margin:2px 0;padding:0}
+#zbar button{width:30px;padding:2px 0}#zPct{font-size:10px;color:var(--dim);font-family:"JetBrains Mono",monospace}
+#fsbtns{display:none;gap:6px}#tc{white-space:nowrap;flex:none}
+#fsClose{display:none;position:fixed;z-index:31;right:340px;top:8px;padding:5px 10px}
+body.fs.fsPanel #fsClose{display:block}body.fs.fsClips #fsClose{display:block;right:auto;left:340px}body.fs #fsbtns{display:flex}
+body.fs label:has(#showRaw){display:none}
+body.fs header{display:none}
+body.fs #app{grid-template-rows:1fr 210px}
+body.fs #main{grid-template-columns:1fr}
+body.fs aside{display:none}
+body.fs #rawWrap{display:none!important}
+body.fs .view .lbl{display:none}
+body.fs.fsPanel #inspector,body.fs.fsClips #left{display:block;position:fixed;top:0;bottom:210px;width:330px;z-index:30;box-shadow:0 0 40px #000;overflow:auto}
+body.fs.fsPanel #inspector{right:0}body.fs.fsClips #left{left:0}
+body.fs.fsPanel #fsPanel,body.fs.fsClips #fsClips,body.fs.fsCmd #fsCmd{background:#fff;color:#000}
+@media (max-width:820px){
+  body.fs #stage{flex:1;height:auto}
+  body.fs #mtabs{display:none}
+  body.fs aside{display:none!important}
+  body.fs #cmdbar{display:none}body.fs.fsCmd #cmdbar{display:flex}
+  body.fs #transport{flex-wrap:nowrap;overflow-x:auto}body.fs #status{display:none}body.fs #tc{font-size:11px}
+  #fsbtns button{padding:6px 8px;white-space:nowrap}
+  body.fs #bBack,body.fs #bFwd{display:none}
+  body.fs.fsPanel #fsClose,body.fs.fsClips #fsClose{left:auto;right:8px;top:auto;bottom:calc(55dvh + 8px)}
+  body.fs.fsPanel #inspector,body.fs.fsClips #left{display:block!important;position:fixed;left:0;right:0;top:auto;bottom:0;width:auto;height:55dvh;z-index:30;border-top:1px solid #444!important;background:var(--panel)}
+  #bFs{padding:6px 8px}
+}
 #ruler .beat{position:absolute;top:0;width:1px;height:6px;background:#fff;opacity:.55;pointer-events:none}
 #curveEd{width:100%;height:auto;border:1px solid var(--line);border-radius:6px;cursor:crosshair;touch-action:none;margin-top:6px}
 </style>
@@ -272,13 +304,14 @@ button.pv{padding:3px 6px;flex:none}
 </div></div>
 <div id="busy"><div id="busyText">Working…</div></div>
 
-<script src="app.js?v=12"></script>
-<script src="commands.js?v=12"></script>
-<script src="layers.js?v=12"></script>
-<script src="sfx.js?v=12"></script>
-<script src="grade.js?v=12"></script>
-<script src="extras.js?v=12"></script>
-<script src="more.js?v=12"></script>
+<script src="app.js?v=13"></script>
+<script src="commands.js?v=13"></script>
+<script src="layers.js?v=13"></script>
+<script src="sfx.js?v=13"></script>
+<script src="grade.js?v=13"></script>
+<script src="extras.js?v=13"></script>
+<script src="more.js?v=13"></script>
+<script src="view.js?v=13"></script>
 <script>
   // phone layout tabs
   document.getElementById('app').appendChild(document.getElementById('mtabs'));
