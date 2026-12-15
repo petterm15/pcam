@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ClipDraft — AI video editor</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0e0f12">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ClipDraft">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,400;0,600;0,800;0,900;1,800&family=Anton&family=Playfair+Display:ital,wght@0,700;1,700;1,900&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;700&family=VT323&family=Bebas+Neue&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0e0f12;--panel:#16181d;--panel2:#1d2027;--line:#2a2e37;--text:#e8e9ec;--dim:#9096a3;--acc:#ff6a3d;--acc2:#4da3ff;--ok:#3ecf8e}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:13px/1.4 Inter,system-ui,sans-serif;overflow:hidden}
+button,select,input,textarea{font:inherit;color:inherit}
+button{background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:6px 10px;cursor:pointer}
+button:hover{border-color:#444b58}
+button.acc{background:var(--acc);border-color:var(--acc);color:#111;font-weight:700}
+button.small{padding:3px 7px;font-size:12px}
+select,input[type=text],input[type=number],textarea{background:#0f1115;border:1px solid var(--line);border-radius:6px;padding:5px 7px;width:100%}
+input[type=color]{width:34px;height:26px;border:1px solid var(--line);border-radius:6px;background:none;padding:0}
+input[type=range]{width:100%;accent-color:var(--acc)}
+#app{display:grid;grid-template-rows:46px 1fr 230px;height:100vh}
+header{display:flex;align-items:center;gap:8px;padding:0 12px;border-bottom:1px solid var(--line);background:var(--panel)}
+header .logo{font-weight:900;letter-spacing:-.02em;font-size:16px;margin-right:8px}
+header .logo span{color:var(--acc)}
+header .sp{flex:1}
+#main{display:grid;grid-template-columns:230px 1fr 300px;min-height:0}
+aside{background:var(--panel);border-right:1px solid var(--line);overflow:auto;padding:10px}
+#inspector{border-right:none;border-left:1px solid var(--line)}
+h3{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--dim);margin:12px 0 6px}
+h3:first-child{margin-top:0}
+#bin .asset{display:flex;gap:8px;align-items:center;padding:6px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px;background:var(--panel2);cursor:pointer}
+#bin .asset canvas{width:44px;height:44px;object-fit:cover;border-radius:5px;background:#000;flex:none}
+#bin .asset .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+#bin .asset .meta{color:var(--dim);font-size:11px}
+#bin .asset.missing{opacity:.55;border-style:dashed}
+#drop{border:1.5px dashed #3a404c;border-radius:10px;padding:14px;text-align:center;color:var(--dim);cursor:pointer;margin-bottom:8px}
+#drop.hover{border-color:var(--acc);color:var(--text)}
+#stage{display:flex;flex-direction:column;min-width:0;min-height:0;background:#0a0b0d}
+#views{flex:1;display:flex;gap:14px;align-items:center;justify-content:center;padding:12px;min-height:0}
+.view{display:flex;flex-direction:column;align-items:center;gap:6px;height:100%;min-width:0}
+.view .lbl{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}
+.view .lbl b{color:var(--acc)}
+.view canvas{max-height:calc(100% - 22px);max-width:100%;background:#000;border-radius:8px;box-shadow:0 0 0 1px var(--line)}
+#draft{cursor:crosshair}
+#transport{display:flex;align-items:center;gap:8px;padding:8px 12px;border-top:1px solid var(--line);background:var(--panel)}
+#tc{font-family:"JetBrains Mono",monospace;font-size:13px;min-width:150px}
+#status{color:var(--dim);font-size:12px;margin-left:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#timeline{background:var(--panel);border-top:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+#tlbar{display:flex;gap:6px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--line)}
+#tlbar .sp{flex:1}
+#tlscroll{flex:1;overflow:auto;position:relative}
+#tlinner{position:relative;min-height:100%}
+#ruler{height:22px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--panel);z-index:3;cursor:pointer}
+#ruler .tick{position:absolute;top:0;height:100%;border-left:1px solid #30353f;font-size:10px;color:var(--dim);padding-left:3px;font-family:"JetBrains Mono",monospace}
+#ruler .note{position:absolute;top:2px;width:10px;height:10px;margin-left:-5px;background:#ffd23d;border-radius:50% 50% 50% 0;transform:rotate(-45deg);cursor:pointer}
+.track{position:relative;height:46px;border-bottom:1px solid #22262e}
+.track .tname{position:sticky;left:0;z-index:2;display:inline-block;font-size:10px;color:var(--dim);padding:2px 6px;background:var(--panel)}
+.blk{position:absolute;top:6px;height:34px;border-radius:6px;overflow:hidden;cursor:grab;user-select:none;font-size:11px;padding:3px 8px;white-space:nowrap;text-overflow:ellipsis}
+.blk.clip{background:#24456b;border:1px solid #3c6ea8}
+.blk.txt{background:#5a3a1c;border:1px solid #a8682c;height:24px;top:4px}
+.blk.sel{outline:2px solid #fff;outline-offset:-1px}
+.blk .h{position:absolute;top:0;bottom:0;width:7px;cursor:ew-resize;background:rgba(255,255,255,.12)}
+.blk .h.l{left:0}.blk .h.r{right:0}
+.blk .fx{opacity:.75;font-size:10px}
+#playhead{position:absolute;top:0;bottom:0;width:2px;background:var(--acc);z-index:4;pointer-events:none}
+#playhead:before{content:"";position:absolute;top:0;left:-5px;border:6px solid transparent;border-top-color:var(--acc)}
+.row{display:flex;gap:6px;align-items:center;margin-bottom:6px}
+.row label{width:84px;flex:none;color:var(--dim);font-size:12px}
+.row .v{width:38px;text-align:right;color:var(--dim);font-size:11px;flex:none}
+.chips{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px}
+.chip{padding:4px 8px;border-radius:20px;border:1px solid var(--line);background:var(--panel2);cursor:pointer;font-size:12px}
+.chip.on{border-color:var(--acc);color:var(--acc)}
+.note-item{display:flex;gap:6px;padding:6px;border:1px solid var(--line);border-radius:8px;margin-bottom:5px;background:var(--panel2);align-items:flex-start}
+.note-item .t{font-family:"JetBrains Mono",monospace;color:#ffd23d;cursor:pointer;flex:none}
+.note-item .x{margin-left:auto;cursor:pointer;color:var(--dim)}
+.note-item.done{opacity:.5;text-decoration:line-through}
+.hint{color:var(--dim);font-size:11.5px}
+kbd{background:#222630;border:1px solid #333a46;border-radius:4px;padding:0 4px;font-size:11px;font-family:"JetBrains Mono",monospace}
+#modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;z-index:50}
+#modal .box{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;width:min(720px,92vw);max-height:85vh;display:flex;flex-direction:column;gap:10px}
+#modal textarea{height:46vh;font-family:"JetBrains Mono",monospace;font-size:12px}
+#mtabs{display:none}
+.blk,#ruler,#draft{touch-action:none}
+@media (max-width:820px){
+  #app{display:flex;flex-direction:column;height:100dvh;padding-bottom:env(safe-area-inset-bottom)}
+  #main{display:contents}
+  header{order:1;flex-wrap:nowrap;overflow-x:auto;height:auto;padding:6px 8px;gap:5px;padding-top:max(6px,env(safe-area-inset-top))}
+  header .logo{font-size:14px;margin-right:2px}
+  header .sp{display:none}
+  header button,header select{padding:5px 7px;font-size:12px;white-space:nowrap;flex:none}
+  #quality,#bRedo{display:none}
+  #stage{order:2;height:44dvh;flex:none}
+  #views{padding:6px;gap:6px}
+  #transport{padding:5px 6px;gap:5px;flex-wrap:wrap}
+  #transport button{padding:6px 9px}
+  #tc{min-width:0;font-size:12px}
+  #status{flex-basis:100%;margin-left:0}
+  #timeline{order:3;height:150px;flex:none}
+  #tlbar{overflow-x:auto;flex-wrap:nowrap}
+  #tlbar button{white-space:nowrap}
+  #mtabs{order:4;display:flex;border-top:1px solid var(--line);background:var(--panel)}
+  #mtabs button{flex:1;border:none;border-radius:0;background:none;padding:9px;color:var(--dim);font-weight:600}
+  #mtabs button.on{color:var(--acc);box-shadow:inset 0 -2px var(--acc)}
+  aside{order:5;flex:1;min-height:0;border:none!important;display:none}
+  aside.mshow{display:block}
+  .row label{width:96px}
+  input[type=range]{height:26px}
+}
+#busy{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;z-index:60;font-size:16px}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="logo">Clip<span>Draft</span></div>
+    <button id="bImport">+ Import clips</button>
+    <select id="aspect" style="width:auto" title="Output format">
+      <option value="9:16">9:16 TikTok / Reels</option>
+      <option value="16:9">16:9 YouTube</option>
+      <option value="1:1">1:1 Square</option>
+      <option value="4:5">4:5 Feed</option>
+    </select>
+    <select id="quality" style="width:auto" title="Preview quality">
+      <option value="0.5">Preview: fast</option>
+      <option value="1">Preview: full</option>
+    </select>
+    <button id="bUndo" title="Ctrl+Z">↶ Undo</button>
+    <button id="bRedo" title="Ctrl+Y">↷</button>
+    <div class="sp"></div>
+    <button id="bClaude" title="Copy the whole edit (clips, text, your notes) so you can paste it to Claude">⇪ Send to Claude</button>
+    <button id="bApply" title="Paste an edit plan Claude gave you">⇩ Apply Claude's edit</button>
+    <button id="bExport" class="acc">Export video</button>
+  </header>
+
+  <div id="main">
+    <aside id="left">
+      <h3>Clips</h3>
+      <div id="drop">Drop video / audio files here<br><span class="hint">or click to browse</span></div>
+      <input type="file" id="file" multiple accept="video/*,audio/*,image/*" hidden>
+      <div id="bin"></div>
+      <h3>Review notes <span class="hint">(<kbd>N</kbd> at playhead)</span></h3>
+      <div class="row"><input type="text" id="noteIn" placeholder="e.g. make this text smaller"><button id="bNote" class="small">Add</button></div>
+      <div id="notes"></div>
+    </aside>
+
+    <section id="stage">
+      <div id="views">
+        <div class="view" id="rawWrap"><div class="lbl">Raw clip</div><canvas id="raw"></canvas></div>
+        <div class="view"><div class="lbl"><b>●</b> Edited draft</div><canvas id="draft"></canvas></div>
+      </div>
+      <div id="transport">
+        <button id="bStart" title="Home">⏮</button>
+        <button id="bBack" title="← 1 frame">◀︎</button>
+        <button id="bPlay" class="acc" style="min-width:70px" title="Space">▶ Play</button>
+        <button id="bFwd" title="→ 1 frame">▶︎</button>
+        <span id="tc">00:00.00 / 00:00.00</span>
+        <label class="hint"><input type="checkbox" id="showRaw" checked> side by side</label>
+        <span id="status">Import clips to start.</span>
+      </div>
+    </section>
+
+    <aside id="inspector"></aside>
+  </div>
+
+  <div id="timeline">
+    <div id="tlbar">
+      <button class="small" id="bSplit" title="S">✂ Split</button>
+      <button class="small" id="bDel" title="Delete">🗑 Delete</button>
+      <button class="small" id="bText" title="T">T + Text</button>
+      <button class="small" id="bCaps" title="Transcribe speech into timed captions">✦ Auto-captions</button>
+      <button class="small" id="bSrt">Import captions (.srt)</button>
+      <input type="file" id="srtFile" accept=".srt,.vtt,.txt" hidden>
+      <button class="small" id="bSilence" title="Cut pauses & silences from the selected clip">✦ Cut silences</button>
+      <div class="sp"></div>
+      <span class="hint">zoom</span><input type="range" id="zoom" min="10" max="300" value="60" style="width:120px">
+    </div>
+    <div id="tlscroll"><div id="tlinner">
+      <div id="ruler"></div>
+      <div class="track" id="trV"><span class="tname">VIDEO</span></div>
+      <div id="trTwrap"></div>
+      <div id="playhead"></div>
+    </div></div>
+  </div>
+</div>
+
+<nav id="mtabs"><button data-tab="inspector" class="on">✎ Edit &amp; captions</button><button data-tab="left">▤ Clips &amp; notes</button></nav>
+<div id="modal"><div class="box">
+  <div id="mTitle" style="font-weight:800;font-size:15px"></div>
+  <div id="mHint" class="hint"></div>
+  <textarea id="mText" spellcheck="false"></textarea>
+  <div style="display:flex;gap:8px;justify-content:flex-end"><button id="mCancel">Close</button><button id="mOk" class="acc">OK</button></div>
+</div></div>
+<div id="busy"><div id="busyText">Working…</div></div>
+
+<script src="app.js"></script>
+<script>
+  // phone layout tabs
+  document.getElementById('app').appendChild(document.getElementById('mtabs'));
+  const mq = matchMedia('(max-width:820px)');
+  function setTab(t){ document.querySelectorAll('#mtabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===t)); ['inspector','left'].forEach(id=>document.getElementById(id).classList.toggle('mshow',id===t)); }
+  document.querySelectorAll('#mtabs button').forEach(b=>b.onclick=()=>setTab(b.dataset.tab));
+  setTab('inspector');
+  if (mq.matches) { const c=document.getElementById('showRaw'); c.checked=false; c.dispatchEvent(new Event('change')); }
+  // install as an app + work offline
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
