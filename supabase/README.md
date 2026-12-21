@@ -12,4 +12,9 @@ This gives PCAM accounts, projects that follow you between iPhone and computer, 
 
 Both values are meant to be public. What people can see is controlled by the rules in `setup.sql`: everyone only ever sees their own projects and clips.
 
-**Free plan limits:** 50 MB per file, 1 GB of clips in total, 50,000 monthly users. Clips over 50 MB get a 720p "cloud copy" for editing on your other devices; the device with the original still exports in full quality. The Pro plan ($25/month) raises this to 100 GB and lets you set a bigger per-file limit (Storage → Settings).
+**Free for you and your friends:** the free plan needs no card and never charges you. It has 1 GB of clip storage shared by everyone, so PCAM is careful with it:
+- clips under 15 MB upload as they are; longer ones upload as a small 540p copy (about 5–10 MB per minute) for editing on your other devices — the original stays on the device it came from and exports in full quality;
+- everyone gets 200 MB of cloud clips (about 5 people fit), shown as a bar under ☁;
+- ☁ → **Free up space** removes cloud clips of projects not opened for 2 weeks (the projects stay).
+
+One thing to know: Supabase pauses a free project after a week with nobody using it. Open supabase.com → your project → **Restore** and it comes back with everything in it.

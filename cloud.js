@@ -13,7 +13,11 @@ const CL = {
 const cloudReady = () => !!(CL.url() && CL.key());
 const signedIn = () => cloudReady() && !!(CL.sess && CL.sess.refresh);
 const cloudMediaOn = () => localStorage.getItem('pcam.cloudMedia') !== '0';
-const cloudLimit = () => (+localStorage.getItem('pcam.cloudLimitMB') || 50) * 1e6;
+const cloudLimit = () => (+localStorage.getItem('pcam.cloudLimitMB') || 50) * 1e6;      // Supabase free plan: 50 MB per file
+// keep it free for a group of friends: the free plan has 1 GB of storage in total
+const ORIGINAL_MAX = () => Math.min(cloudLimit(), (+localStorage.getItem('pcam.originalMaxMB') || 15) * 1e6); // small clips go up as they are
+const SHARE_MB = () => +localStorage.getItem('pcam.shareMB') || 200;                                         // cloud space per person
+const COPY_EDGE = 960, COPY_VBPS = 1_200_000, COPY_ABPS = 96000;                                             // 540p cloud copies ≈ 10 MB/min
 function deviceName() {
   const u = navigator.userAgent;
   const d = /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? 'iPad' : /Android/.test(u) ? 'Android' : /Mac/.test(u) ? 'Mac' : /Windows/.test(u) ? 'Windows PC' : 'computer';
@@ -59,7 +63,7 @@ const proj = (() => { try { return { dirty: false, ...JSON.parse(localStorage.ge
 proj.name = proj.name || 'My video';
 function saveProj() { localStorage.setItem('pcam.proj', JSON.stringify({ id: proj.id, name: proj.name, synced: proj.synced || 0 })); }
 const blankState = () => ({ aspect: '9:16', clips: [], texts: [], audio: [], layers: [], markers: [], tracks: {}, notes: [], names: {}, fx: { grain: 0, vignette: 0, letterbox: 0 } });
-const metaList = () => Object.values(assets).map(a => ({ id: a.id, name: a.name, size: a.size, type: a.type, duration: a.duration, cloud: a.cloud, cloudKind: a.cloudKind }));
+const metaList = () => Object.values(assets).map(a => ({ id: a.id, name: a.name, size: a.size, type: a.type, duration: a.duration, cloud: a.cloud, cloudKind: a.cloudKind, cloudSize: a.cloudSize }));
 let pushT = 0, pushing = false, syncMsg = '';
 async function pushProject() {
   if (!signedIn() || pushing) return;
@@ -173,16 +177,18 @@ async function pumpUploads() {
   upBusy = true;
   try {
     const label = assetName(a).slice(0, 24), base = `${CL.sess.uid}/${a.id}/`;
-    if (a.size <= cloudLimit() || a.type !== 'video') {
-      if (a.size > cloudLimit()) { a._upSkip = true; status(`${a.name} is too big for cloud storage (${(a.size / 1e6).toFixed(0)} MB).`); }
-      else { await uploadBlob(base + safeName(a.name), a.file, label); a.cloud = base + safeName(a.name); a.cloudKind = 'original'; }
+    const used = await cloudUsage(), room = SHARE_MB() * 1e6 - used;
+    if (room < Math.min(a.size, 5e6)) { a._upSkip = true; status(`Your ${SHARE_MB()} MB of cloud space is full — ${a.name} stays on this device. ☁ → Free up space.`); upBusy = false; return; }
+    if (a.size <= ORIGINAL_MAX() || a.type !== 'video') {
+      if (a.size > Math.min(cloudLimit(), room)) { a._upSkip = true; status(`${a.name} is too big for cloud storage (${(a.size / 1e6).toFixed(0)} MB).`); }
+      else { await uploadBlob(base + safeName(a.name), a.file, label); a.cloud = base + safeName(a.name); a.cloudKind = 'original'; a.cloudSize = a.size; }
     } else {
       cloudBtn(`Making cloud copy of ${label}…`);
       const blob = await makeCloudCopy(a, p => cloudBtn(`Cloud copy ${label} ${Math.round(p * 100)}%`));
-      if (blob.size > cloudLimit()) { a._upSkip = true; status(`${a.name} is too long for free cloud storage even as a 720p copy — it stays on this device.`); }
-      else { const ext = /mp4/.test(blob.type) ? 'mp4' : 'webm'; await uploadBlob(base + 'cloud-copy.' + ext, blob, label); a.cloud = base + 'cloud-copy.' + ext; a.cloudKind = 'copy'; }
+      if (blob.size > Math.min(cloudLimit(), room)) { a._upSkip = true; status(`${a.name} is too long for your free cloud space even as a small copy — it stays on this device.`); }
+      else { const ext = /mp4/.test(blob.type) ? 'mp4' : 'webm'; await uploadBlob(base + 'cloud-copy.' + ext, blob, label); a.cloud = base + 'cloud-copy.' + ext; a.cloudKind = 'copy'; a.cloudSize = blob.size; }
     }
-    if (a.cloud) { save(); upQueue.splice(upQueue.indexOf(a), 1); }
+    if (a.cloud) { usageCache.t = 0; save(); upQueue.splice(upQueue.indexOf(a), 1); }
   } catch (e) {
     console.warn(e);
     if (e.name === 'NotAllowedError') { needGesture = true; cloudBtn('Tap to finish uploading'); upBusy = false; return; }
@@ -207,7 +213,7 @@ addEventListener('pointerdown', () => { if (!needGesture) return; needGesture = 
 async function makeCloudCopy(a, onPct) {
   const v = copyEl(); v.src = a.url;
   await new Promise((res, rej) => { v.onloadedmetadata = res; v.onerror = () => rej(new Error('cannot read this video')); });
-  const sc = Math.min(1, 1280 / Math.max(v.videoWidth, v.videoHeight)), w = Math.round(v.videoWidth * sc / 2) * 2, h = Math.round(v.videoHeight * sc / 2) * 2;
+  const sc = Math.min(1, COPY_EDGE / Math.max(v.videoWidth, v.videoHeight)), w = Math.round(v.videoWidth * sc / 2) * 2, h = Math.round(v.videoHeight * sc / 2) * 2;
   const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const g = cv.getContext('2d');
   const tracks = [...cv.captureStream(30).getVideoTracks()];
   try {
@@ -217,7 +223,7 @@ async function makeCloudCopy(a, onPct) {
   } catch (e) { console.warn('no audio in cloud copy', e); }
   const mime = ['video/mp4;codecs=avc1.42E01F,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'].find(m => window.MediaRecorder && MediaRecorder.isTypeSupported(m));
   if (!mime) throw new Error('this browser cannot make video copies');
-  const rec = new MediaRecorder(new MediaStream(tracks), { mimeType: mime, videoBitsPerSecond: 2_200_000, audioBitsPerSecond: 128000 });
+  const rec = new MediaRecorder(new MediaStream(tracks), { mimeType: mime, videoBitsPerSecond: COPY_VBPS, audioBitsPerSecond: COPY_ABPS });
   const chunks = []; rec.ondataavailable = e => e.data.size && chunks.push(e.data);
   const stopped = new Promise(r => rec.onstop = r);
   v.currentTime = 0;
@@ -246,12 +252,43 @@ async function fetchCloudMedia() {
         const size = a.size; a.file = f; a.url = URL.createObjectURL(f); a.missing = false; a.fromCloud = a.cloudKind; loadAssetEl(a, false); a.size = size; n++;
       } catch (e) { console.warn(e); status(`Couldn't download ${a.name} from the cloud (${e.message}).`); }
     }
-    if (n) status(`Downloaded ${n} clip${n > 1 ? 's' : ''} from the cloud${miss.some(a => a.cloudKind === 'copy') ? ' (long clips come as 720p cloud copies — re-import the original for full quality)' : ''}.`);
+    if (n) status(`Downloaded ${n} clip${n > 1 ? 's' : ''} from the cloud${miss.some(a => a.cloudKind === 'copy') ? ' (longer clips come as small 540p cloud copies — re-import the original for full-quality export)' : ''}.`);
   } finally { fetchingMedia = false; cloudBtn(); }
 }
 // upload new imports a few seconds after they open
 const _readyCloud = ready;
 ready = function (a, autoAdd) { const r = _readyCloud(a, autoAdd); if (!a.fromCloud) setTimeout(() => queueUpload(a), 5000); return r; };
+
+/* ---------------- staying inside the free plan ---------------- */
+const usageCache = { t: 0, v: 0, rows: null };
+async function cloudRows() { return (await api('/rest/v1/projects?select=id,name,updated_at,data')).json(); }
+async function cloudUsage() {
+  if (Date.now() - usageCache.t < 30000) return usageCache.v + Object.values(assets).filter(a => a.cloud && !seenPath(a.cloud)).reduce((n, a) => n + (a.cloudSize || 0), 0);
+  const rows = await cloudRows(), seen = new Map();
+  for (const r of rows) for (const m of (r.data && r.data.meta) || []) if (m.cloud) seen.set(m.cloud, m.cloudSize || m.size || 0);
+  for (const a of Object.values(assets)) if (a.cloud && !seen.has(a.cloud)) seen.set(a.cloud, a.cloudSize || 0);
+  usageCache.t = Date.now(); usageCache.rows = rows; usageCache.paths = seen; usageCache.v = [...seen.values()].reduce((n, x) => n + x, 0);
+  return usageCache.v;
+}
+const seenPath = p => usageCache.paths && usageCache.paths.has(p);
+// remove the cloud clips of projects nobody opened for a while (the projects stay; clips stay on the devices that have them)
+async function freeCloudSpace(days = 14) {
+  const rows = await cloudRows(), cutoff = Date.now() - days * 864e5;
+  const recent = new Set(rows.filter(r => Date.parse(r.updated_at) >= cutoff || r.id === proj.id).flatMap(r => ((r.data && r.data.meta) || []).map(m => m.cloud).filter(Boolean)));
+  let freed = 0; const gone = new Set();
+  for (const r of rows) {
+    if (Date.parse(r.updated_at) >= cutoff || r.id === proj.id) continue;
+    const meta = (r.data && r.data.meta) || [];
+    const drop = meta.filter(m => m.cloud && !recent.has(m.cloud));
+    if (!drop.length) continue;
+    drop.forEach(m => { if (!gone.has(m.cloud)) { gone.add(m.cloud); freed += m.cloudSize || 0; } });
+    const data = { ...r.data, meta: meta.map(m => m.cloud && !recent.has(m.cloud) ? { ...m, cloud: undefined, cloudKind: undefined, cloudSize: undefined } : m) };
+    await api('/rest/v1/projects?id=eq.' + encodeURIComponent(r.id), { method: 'PATCH', headers: { 'Content-Type': 'application/json', Prefer: 'return=minimal' }, body: JSON.stringify({ data }) });
+  }
+  if (gone.size) await api('/storage/v1/object/media', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prefixes: [...gone] }) });
+  usageCache.t = 0;
+  return gone.size ? `Freed ${(freed / 1e6).toFixed(0)} MB (${gone.size} clip${gone.size > 1 ? 's' : ''} from projects not opened for ${days} days).` : `Nothing to free — all your cloud clips belong to projects opened in the last ${days} days.`;
+}
 
 /* ---------------- after sign-in ---------------- */
 async function afterSignIn() {
@@ -317,7 +354,9 @@ function showCloud(view) {
       <div id="clList" class="hint">Loading…</div>
       <h3>Clips in the cloud</h3>
       <label class="chk"><input type="checkbox" id="clMedia" ${cloudMediaOn() ? 'checked' : ''}> Upload my clips so projects open with them on my other devices</label>
-      <div class="hint">${waiting ? `${waiting} clip${waiting > 1 ? 's' : ''} waiting to upload — keep PCAM open.` : 'All clips are uploaded.'} Free plan: files up to 50 MB go up as they are; longer clips get a 720p cloud copy for editing elsewhere (the device with the original still exports in full quality).</div>
+      <div class="usage"><div class="ubar"><i id="clUse" style="width:0"></i></div><span class="hint" id="clUseTxt">Checking your cloud space…</span></div>
+      <div class="hint">${waiting ? `${waiting} clip${waiting > 1 ? 's' : ''} waiting to upload — keep PCAM open.` : 'All clips are uploaded.'} Short clips (under ${Math.round(ORIGINAL_MAX() / 1e6)} MB) go up as they are; longer ones as a small 540p copy (about 10 MB a minute) to edit on your other devices. The device with the original still exports in full quality.</div>
+      <div class="row" style="margin-top:8px"><button class="small" id="clFree" title="Removes cloud clips of projects you haven't opened for 2 weeks">Free up space</button></div>
       <div class="row" style="margin-top:14px"><button id="clOut">Sign out</button></div>`;
     $('#clName').onchange = e => { proj.name = e.target.value.trim() || 'My video'; saveProj(); proj.dirty = true; pushProject(); };
     $('#clName').onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') e.target.blur(); };
@@ -325,6 +364,8 @@ function showCloud(view) {
     $('#clSync').onclick = async () => { await pushProject(); await checkRemote(true); fetchCloudMedia(); pumpUploads(); showCloud(); };
     $('#clMedia').onchange = e => { localStorage.setItem('pcam.cloudMedia', e.target.checked ? '1' : '0'); if (e.target.checked) { Object.values(assets).forEach(queueUpload); pumpUploads(); } };
     $('#clOut').onclick = () => { cloudSignOut(); showCloud(); };
+    $('#clFree').onclick = async () => { if (!confirm('Remove the cloud clips of projects you haven\'t opened for 2 weeks?\n\nThe projects stay, and the clips stay on the devices that have them.')) return; status(await freeCloudSpace().catch(e => 'Cloud: ' + e.message)); showCloud(); };
+    usageCache.t = 0; cloudUsage().then(u => { const el = $('#clUseTxt'); if (!el) return; const pct = Math.min(100, u / (SHARE_MB() * 1e6) * 100); $('#clUse').style.width = pct + '%'; $('#clUse').classList.toggle('full', pct > 90); el.textContent = `${(u / 1e6).toFixed(0)} MB of your ${SHARE_MB()} MB cloud space used`; }).catch(() => { const el = $('#clUseTxt'); if (el) el.textContent = ''; });
     listProjects().then(list => {
       const el = $('#clList'); if (!el) return;
       if (!list.length) { el.textContent = 'No projects in the cloud yet — this one will be saved automatically.'; return; }

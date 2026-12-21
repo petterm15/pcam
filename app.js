@@ -72,7 +72,7 @@ let saveTimer;
 function save() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
-    const meta = Object.values(assets).map(a => ({ id: a.id, name: a.name, size: a.size, type: a.type, duration: a.duration, cloud: a.cloud, cloudKind: a.cloudKind }));
+    const meta = Object.values(assets).map(a => ({ id: a.id, name: a.name, size: a.size, type: a.type, duration: a.duration, cloud: a.cloud, cloudKind: a.cloudKind, cloudSize: a.cloudSize }));
     localStorage.setItem('clipdraft.project', JSON.stringify({ S, meta }));
   }, 300);
 }
