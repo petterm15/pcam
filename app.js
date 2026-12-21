@@ -123,7 +123,7 @@ function kfEval(o, local) {
   for (const k in o.kf) {
     const ks = o.kf[k]; if (!ks || !ks.length) continue;
     if (local <= ks[0][0]) r[k] = ks[0][1]; else if (local >= ks[ks.length - 1][0]) r[k] = ks[ks.length - 1][1];
-    else for (let i = 0; i < ks.length - 1; i++) if (local < ks[i + 1][0]) { const p = (local - ks[i][0]) / (ks[i + 1][0] - ks[i][0]); r[k] = ks[i][1] + (ks[i + 1][1] - ks[i][1]) * ease(p); break; }
+    else for (let i = 0; i < ks.length - 1; i++) if (local < ks[i + 1][0]) { const p = (local - ks[i][0]) / (ks[i + 1][0] - ks[i][0]); r[k] = ks[i][1] + (ks[i + 1][1] - ks[i][1]) * (o.kfLin && o.kfLin[k] ? p : ease(p)); break; }
   }
   return r;
 }
@@ -190,7 +190,7 @@ const maskC = document.createElement('canvas'), mctx = maskC.getContext('2d');
 let W = 540, H = 960, quality = .5, exporting = false;
 function resize() {
   const [w, h] = ASPECTS[S.aspect]; const q = exporting ? +exportRes() / 1080 : quality;
-  W = Math.round(w * q); H = Math.round(h * q);
+  W = Math.round(w * q / 2) * 2; H = Math.round(h * q / 2) * 2;
   for (const c of [draft, frameC, personC]) { c.width = W; c.height = H; }
   raw.width = Math.round(W * .6); raw.height = Math.round(H * .6);
   const sw = 256; segC.width = sw; segC.height = Math.round(sw * H / W); maskC.width = segC.width; maskC.height = segC.height;
@@ -1166,7 +1166,7 @@ function renderInspector() {
       ${field('Vignette', rng('fx.vignette', 0, .9, .05, S.fx.vignette))}
       ${field('Cinema bars', rng('fx.letterbox', 0, 1, .05, S.fx.letterbox))}
       <h3>Export</h3>
-      ${field('Resolution', `<select id="exRes">${[['1080', '1080p (full HD)'], ['720', '720p (smaller file)'], ['1440', '1440p (2K)']].map(([v, l]) => `<option value="${v}" ${exportRes() === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}
+      ${field('Resolution', `<select id="exRes">${[['1080', '1080p (full HD)'], ['720', '720p (smaller file)'], ['1440', '1440p (2K)'], ['2160', '2160p (4K)']].map(([v, l]) => `<option value="${v}" ${exportRes() === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}
       ${field('Frame rate', `<select id="exFps">${['24', '30', '60'].map(v => `<option ${exportFps() === v ? 'selected' : ''}>${v}</option>`).join('')}</select>`)}
       <div class="row"><button class="small" id="bSaveP">Save project file</button><button class="small" id="bOpenP">Open project file</button></div>
       <h3>Silence cutter</h3>

@@ -217,6 +217,7 @@ function drawLayers(ctx) {
     // media layer
     const a = assets[y.asset]; let src = null, sw = 0, sh = 0;
     if (a && a.type === 'image' && a.el) { src = a.el; sw = a.w; sh = a.h; }
+    else if (a && typeof xRun !== 'undefined' && xRun && xLay.has(y0.id)) { src = xLay.get(y0.id); sw = src.width; sh = src.height; }
     else if (a) { const n = layerEl(y); if (n && n.el.readyState >= 2) { src = n.el; sw = n.el.videoWidth; sh = n.el.videoHeight; if (!playing) { const want = (y.in || 0) + local * (y.speed || 1); if (Math.abs(n.el.currentTime - want) > .04 && !n.el.seeking) n.el.currentTime = want; } } }
     if (!src || !sw) { ctx.restore(); continue; }
     const dw = Math.max(2, Math.round(y.scale * W)), dh = Math.max(2, Math.round(dw * sh / sw));

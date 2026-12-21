@@ -208,7 +208,7 @@ relinkStored();
 const usedIds = () => new Set([...S.clips.map(c => c.asset), ...S.audio.map(x => x.asset), ...S.layers.map(y => y.asset)].filter(Boolean));
 async function clearMedia(unusedOnly) {
   const all = await mReq('readonly', s => s.getAll()), used = usedIds();
-  const doomed = all.filter(r => !unusedOnly || !used.has(r.id));
+  const doomed = all.filter(r => !unusedOnly || !used.has(String(r.id).split('~')[0]));
   await mReq('readwrite', s => doomed.forEach(r => s.delete(r.id)));
   Object.values(assets).forEach(a => { if (doomed.some(r => r.id === a.id)) a._stored = false; });
   renderInspector(); return `Freed ${(doomed.reduce((s, r) => s + (r.size || 0), 0) / 1e6).toFixed(0)} MB.`;
