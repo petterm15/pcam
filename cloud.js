@@ -339,7 +339,7 @@ function showCloud(view) {
         if (up) { const ok = await cloudSignUp(em, pw); if (!ok) { msg.textContent = 'Check your email and tap the confirmation link, then come back and sign in.'; return; } }
         else await cloudSignIn(em, pw);
         if ($('#cloudBg').classList.contains('on')) showCloud();
-      } catch (e) { msg.textContent = /invalid login/i.test(e.message) ? 'Wrong email or password.' : /not confirmed/i.test(e.message) ? 'Confirm your email first (check your inbox), then sign in.' : e.message; }
+      } catch (e) { msg.textContent = up && (/PCAM_FULL|Database error saving new user/i.test(e.message) || e.status === 500) ? 'PCAM is full right now — it’s limited to 5 people. Ask the person who invited you.' : /already registered/i.test(e.message) ? 'That email already has an account — tap Sign in instead.' : /invalid login/i.test(e.message) ? 'Wrong email or password.' : /not confirmed/i.test(e.message) ? 'Confirm your email first (check your inbox), then sign in.' : e.message; }
     };
     $('#clIn').onclick = () => go(false); $('#clUp').onclick = () => go(true);
     $('#clPw').onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') go(false); };

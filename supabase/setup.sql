@@ -33,3 +33,16 @@ create policy "own media update" on storage.objects for update to authenticated
   using (bucket_id = 'media' and (storage.foldername(name))[1] = auth.uid()::text);
 create policy "own media delete" on storage.objects for delete to authenticated
   using (bucket_id = 'media' and (storage.foldername(name))[1] = auth.uid()::text);
+
+-- 3. Only 5 accounts (the free plan's 1 GB of clips = 200 MB each). Change the 5 to allow more people later.
+create or replace function public.pcam_limit_signups() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if (select count(*) from auth.users) >= 5 then
+    raise exception 'PCAM_FULL: this PCAM is full (5 people)';
+  end if;
+  return new;
+end $$;
+drop trigger if exists pcam_limit_signups on auth.users;
+create trigger pcam_limit_signups before insert on auth.users
+  for each row execute function public.pcam_limit_signups();
