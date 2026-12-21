@@ -29,3 +29,7 @@ A video editor that runs entirely in your browser, with a black-and-white interf
 **Open it:** https://petterm15.github.io/pcam/. On a phone, use "Add to Home Screen" or "Install app".
 
 Your clips never leave your device. After the first visit it works offline.
+- **Import menu on phones:** Camera roll, Files (iCloud Drive, Downloads, audio) or Record a video.
+- **Extract audio:** select a video clip → ♪ Extract audio puts its sound on the audio track, lined up exactly, and mutes the clip. ♪ Audio in the clip list adds just the sound of any video at the playhead. Audio stays in sync during playback (small automatic speed nudges, within a frame).
+- **To clip end / Match clip / To video end:** select a text, audio or layer to make it end exactly with its clip, cover the whole clip, or run to the end.
+- The timeline starts after the track names, so the first clip is never hidden under them.

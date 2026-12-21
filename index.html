@@ -58,12 +58,13 @@ h3:first-child{margin-top:0}
 #tlbar{display:flex;gap:6px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--line)}
 #tlbar .sp{flex:1}
 #tlscroll{flex:1;overflow:auto;position:relative}
-#tlinner{position:relative;min-height:100%}
+#tlinner{position:relative;min-height:100%;margin-left:var(--tlg,96px)}
+#tlscroll{background:linear-gradient(90deg,var(--panel) var(--tlg,96px),transparent 0) local}
 #ruler{height:22px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--panel);z-index:3;cursor:pointer}
 #ruler .tick{position:absolute;top:0;height:100%;border-left:1px solid #333;font-size:10px;color:var(--dim);padding-left:3px;font-family:"JetBrains Mono",monospace}
 #ruler .note{position:absolute;top:2px;width:10px;height:10px;margin-left:-5px;background:#fff;border-radius:50% 50% 50% 0;transform:rotate(-45deg);cursor:pointer}
 .track{position:relative;height:46px;border-bottom:1px solid #1e1e1e}
-.track .tname{position:sticky;left:0;z-index:2;display:inline-block;font-size:10px;color:var(--dim);padding:2px 6px;background:var(--panel)}
+.track .tname{position:sticky;left:0;z-index:2;display:inline-block;font-size:10px;color:var(--dim);padding:2px 6px;background:var(--panel);width:var(--tlg,96px);margin-left:calc(-1 * var(--tlg,96px));box-sizing:border-box;white-space:nowrap;overflow:hidden;vertical-align:top;min-height:100%}
 .blk{position:absolute;top:6px;height:34px;border-radius:6px;overflow:hidden;cursor:grab;user-select:none;font-size:11px;padding:3px 8px;white-space:nowrap;text-overflow:ellipsis}
 .blk.clip{background:#1f1f1f;border:1px solid #5a5a5a}
 .blk.txt{background:#3a3a3a;border:1px solid #9a9a9a;height:24px;top:4px}
@@ -211,6 +212,11 @@ body.theater #pullBar{display:none}
 #theater.idle #thBar{opacity:0}#theater.idle{cursor:none}
 #thHint{position:absolute;z-index:2;top:calc(8px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);white-space:nowrap;background:#000c;padding:3px 10px;border-radius:10px;color:#ccc;font-size:11px;pointer-events:none;transition:opacity .3s}
 #theater.idle #thHint{opacity:0}
+
+#impMenu{position:fixed;z-index:120;background:#111;border:1px solid #444;border-radius:12px;padding:6px;display:none;flex-direction:column;gap:4px;min-width:250px;box-shadow:0 10px 40px #000}
+#impMenu.on{display:flex}#impMenu button{text-align:left;padding:12px 14px;font-size:15px;border:none;background:#1a1a1a}
+#impMenu button small{display:block;color:var(--dim);font-size:11px;font-weight:400;margin-top:2px}
+#impMenu button:hover{background:#fff;color:#000}#impMenu button:hover small{color:#333}
 </style>
 </head>
 <body>
@@ -321,14 +327,15 @@ body.theater #pullBar{display:none}
 </div></div>
 <div id="busy"><div id="busyText">Working…</div></div>
 
-<script src="app.js?v=14"></script>
-<script src="commands.js?v=14"></script>
-<script src="layers.js?v=14"></script>
-<script src="sfx.js?v=14"></script>
-<script src="grade.js?v=14"></script>
-<script src="extras.js?v=14"></script>
-<script src="more.js?v=14"></script>
-<script src="view.js?v=14"></script>
+<script src="app.js?v=15"></script>
+<script src="commands.js?v=15"></script>
+<script src="layers.js?v=15"></script>
+<script src="sfx.js?v=15"></script>
+<script src="grade.js?v=15"></script>
+<script src="extras.js?v=15"></script>
+<script src="more.js?v=15"></script>
+<script src="view.js?v=15"></script>
+<script src="media.js?v=15"></script>
 <script>
   // phone layout tabs
   document.getElementById('app').appendChild(document.getElementById('mtabs'));

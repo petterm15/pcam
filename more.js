@@ -395,7 +395,7 @@ async function addStock(it, how) {
 
 /* ================= touch editing: pinch to zoom the timeline, long-press menu ================= */
 const tls = $('#tlscroll'); let pinch = null;
-tls.addEventListener('touchstart', e => { if (e.touches.length === 2) { const [a, b] = e.touches; pinch = { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), pps, sx: tls.scrollLeft, cx: (a.clientX + b.clientX) / 2 - tls.getBoundingClientRect().left }; } }, { passive: true });
+tls.addEventListener('touchstart', e => { if (e.touches.length === 2) { const [a, b] = e.touches; pinch = { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), pps, sx: tls.scrollLeft, cx: (a.clientX + b.clientX) / 2 - tls.getBoundingClientRect().left - TLG }; } }, { passive: true });
 tls.addEventListener('touchmove', e => {
   if (!pinch || e.touches.length !== 2) return; e.preventDefault();
   const [a, b] = e.touches, d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), tAt = (pinch.sx + pinch.cx) / pinch.pps;

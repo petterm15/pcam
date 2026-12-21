@@ -521,7 +521,10 @@ function syncAudio() {
     if (!playing || !inside) { const n = audEls[x.id]; if (n && !n.el.paused) n.el.pause(); continue; }
     ensureAudio(); const n = audNode(x); if (!n) continue;
     const want = x.in + local;
-    if (n.el.paused || Math.abs(n.el.currentTime - want) > .25) n.el.currentTime = want;
+    const drift = n.el.currentTime - want;
+    if (n.el.paused || Math.abs(drift) > .25) { n.el.currentTime = want; n.el.playbackRate = 1; }
+    // tight lip-sync: gently speed up / slow down instead of jumping (inaudible, keeps within a frame)
+    else n.el.playbackRate = Math.abs(drift) > .012 ? 1 - clamp(drift * 1.5, -.08, .08) : 1;
     n.gain.gain.value = audGain(x, local); if (n.chain) n.chain.set(x);
     if (n.el.paused) n.el.play().catch(() => {});
   }
@@ -568,12 +571,14 @@ async function startVoiceover() {
 }
 function stopVoiceover() { const m = vo; vo = null; if (m && m.state !== 'inactive') m.stop(); if (playing) stop(); }
 function seek(t) { T = clamp(t, 0, total()); activeClip = null; syncMedia(true); renderInspectorTimes(); }
-function autoscroll() { const sc = $('#tlscroll'); const x = T * pps; if (x > sc.scrollLeft + sc.clientWidth - 60 || x < sc.scrollLeft) sc.scrollLeft = x - 60; }
+function autoscroll() { const sc = $('#tlscroll'); const x = T * pps + TLG; if (x > sc.scrollLeft + sc.clientWidth - 60 || x < sc.scrollLeft + TLG) sc.scrollLeft = x - TLG - 40; }
 
 /* ---------------- import ---------------- */
 function addFiles(files, opts = {}) {
   for (const f of files) {
-    const type = opts.asAudio || f.type.startsWith('audio') ? 'audio' : f.type.startsWith('image') ? 'image' : 'video';
+    const ft = f.type || (/\.(mp3|m4a|wav|aac|ogg|oga|flac|opus|caf|aiff?)$/i.test(f.name) ? 'audio/x' : /\.(jpe?g|png|gif|webp|heic|heif|avif|bmp)$/i.test(f.name) ? 'image/x' : /\.(mov|mp4|m4v|webm|mkv|3gp|avi)$/i.test(f.name) ? 'video/x' : '');
+    if (!ft || !/^(audio|image|video)\//.test(ft)) { status(`${f.name} isn't a video, photo or audio file — skipped.`); continue; }
+    const type = opts.asAudio || ft.startsWith('audio') ? 'audio' : ft.startsWith('image') ? 'image' : 'video';
     // relink missing asset with same name+size
     let a = Object.values(assets).find(x => x.missing && x.name === f.name && x.size === f.size);
     if (!a) { a = { id: uid(), name: f.name, size: f.size, type }; assets[a.id] = a; }
@@ -977,7 +982,7 @@ function finishExport() {
 }
 
 /* ---------------- UI: timeline ---------------- */
-let pps = 60;
+let pps = 60; const TLG = 96; // timeline label gutter (px) — time 0 starts after the track names
 function renderTimeline() {
   rippleApply();
   const tot = total(), width = Math.max((tot + 5) * pps, $('#tlscroll').clientWidth);
