@@ -274,3 +274,23 @@ if (!coarse() && localStorage.getItem('pcam.appFs')) {
   };
   addEventListener('pointerdown', back, true); addEventListener('keydown', back, true);
 }
+
+/* ================= desktop: show / hide the side panels, shorter header labels so nothing gets cut off ================= */
+$('#bClaude').innerHTML = '⇪<span class="lng"> Send to Claude</span>';
+$('#bApply').innerHTML = '⇩<span class="lng"> Apply Claude’s edit</span>';
+$('#bAppFs').insertAdjacentHTML('beforebegin', '<button id="bLeftTg" class="panelTg" title="Show / hide the clips panel (left)">◧ Clips</button><button id="bRightTg" class="panelTg" title="Show / hide the edit panel (right)">Edit ◨</button>');
+function setPanel(which, show) {
+  const cls = which === 'left' ? 'noLeft' : 'noRight';
+  document.body.classList.toggle(cls, !show);
+  $(which === 'left' ? '#bLeftTg' : '#bRightTg').classList.toggle('off', !show);
+  localStorage.setItem('pcam.' + cls, show ? '' : '1');
+  requestAnimationFrame(() => { fitPreview(); renderTimeline(); });
+}
+$('#bLeftTg').onclick = () => setPanel('left', document.body.classList.contains('noLeft'));
+$('#bRightTg').onclick = () => setPanel('right', document.body.classList.contains('noRight'));
+if (localStorage.getItem('pcam.noLeft')) setPanel('left', false);
+if (localStorage.getItem('pcam.noRight')) setPanel('right', false);
+// the full-screen button gets a label so it's easy to find
+$('#bAppFs').textContent = '⛶ Full screen';
+const _fsLabel = () => { $('#bAppFs').textContent = docFs() ? '✕ Exit full screen' : '⛶ Full screen'; };
+document.addEventListener('fullscreenchange', _fsLabel); document.addEventListener('webkitfullscreenchange', _fsLabel);
