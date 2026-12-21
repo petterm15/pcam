@@ -170,6 +170,10 @@ function rippleApply() {
   if (S.texts.some(x => x.auto)) rebuildCaptions();
 }
 const audLen = x => x.out - x.in;
+// names: a timeline item's own name, else the file's nickname, else the file name
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+function assetName(a) { return (a && S.names && S.names[a.id]) || (a && a.name) || '?'; }
+function itemName(o) { return o.name || assetName(assets[o.asset]); }
 function layout() { let t = 0; for (const c of S.clips) { c._s = t; t += clipLen(c); c._e = t; } return t; }
 function total() { return Math.max(layout(), ...S.texts.map(x => x.end), ...S.audio.map(x => x.start + audLen(x)), ...(S.layers || []).map(x => x.end), 0); }
 function clipAt(t) { layout(); return S.clips.find(c => t >= c._s && t < c._e) || (t >= total() - 1e-3 ? S.clips[S.clips.length - 1] : null); }
@@ -1012,7 +1016,7 @@ function renderTimeline() {
   });
   S.clips.forEach(c => {
     const a = assets[c.asset] || { name: '?' };
-    const b = mkBlock('clip', c, c._s, c._e, `${c.freeze ? '❄ ' : ''}${a.name}`, [c.freeze && 'freeze ' + (+c.hold).toFixed(1) + 's', c.look !== 'none' && LOOKS[c.look]?.label, COLOR_KEYS.some(k => c[k]) && 'colour', c.speed !== 1 && !c.freeze && c.speed + 'x', c.transition !== 'cut' && TRANSITIONS[c.transition], c.outro && c.outro !== 'none' && 'out: ' + OUTROS[c.outro]].filter(Boolean).join(' · '));
+    const b = mkBlock('clip', c, c._s, c._e, `${c.freeze ? '❄ ' : ''}${itemName(c)}`, [c.freeze && 'freeze ' + (+c.hold).toFixed(1) + 's', c.look !== 'none' && LOOKS[c.look]?.label, COLOR_KEYS.some(k => c[k]) && 'colour', c.speed !== 1 && !c.freeze && c.speed + 'x', c.transition !== 'cut' && TRANSITIONS[c.transition], c.outro && c.outro !== 'none' && 'out: ' + OUTROS[c.outro]].filter(Boolean).join(' · '));
     tv.appendChild(b);
   });
   // text lanes
@@ -1033,7 +1037,7 @@ function renderTimeline() {
     const tr = document.createElement('div'); tr.className = 'track'; tr.style.height = '32px'; tr.innerHTML = `<span class="tname">AUDIO ${i + 1}${i === 0 ? trackToggles('audio', ['mute', 'lock']) : ''}</span>`;
     asorted.filter(x => x._lane === i).forEach(x => {
       const a = assets[x.asset] || { name: '?' };
-      const b = mkBlock('aud', x, x.start, x.start + audLen(x), '♪ ' + a.name, '');
+      const b = mkBlock('aud', x, x.start, x.start + audLen(x), '♪ ' + itemName(x), '');
       const pk = peaks[x.asset];
       if (pk && pk.length) {
         const cv = document.createElement('canvas'); cv.className = 'wave'; const wpx = Math.max(6, Math.min(4000, audLen(x) * pps)); cv.width = wpx; cv.height = 24;
@@ -1175,7 +1179,7 @@ function renderInspector() {
   } else if (sel.kind === 'clip') {
     const a = assets[o.asset] || {};
     const sel2 = (k, obj) => `<select data-k="${k}">${Object.entries(obj).map(([v, l]) => `<option value="${v}" ${(o[k] || Object.keys(obj)[0]) === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
-    el.innerHTML = `<h3>${o.freeze ? 'Freeze frame' : 'Clip'} · ${a.name || ''}</h3>
+    el.innerHTML = `<h3>${o.freeze ? 'Freeze frame' : 'Clip'} · ${esc(itemName(o))}</h3>
       <div class="row"><button class="small" id="copyA">Copy attributes</button><button class="small" id="pasteA" ${clipAttrs ? '' : 'disabled'}>Paste attributes</button></div>
       <h3>Look</h3>
       <div class="chips">${Object.entries(LOOKS).map(([k, v]) => `<span class="chip ${o.look === k ? 'on' : ''}" data-look="${k}">${v.label}</span>`).join('')}</div>
@@ -1228,7 +1232,7 @@ function renderInspector() {
     $('#pasteA').onclick = pasteAttrs;
   } else if (sel.kind === 'aud') {
     const a = assets[o.asset] || {};
-    el.innerHTML = `<h3>Audio · ${a.name || ''}</h3>
+    el.innerHTML = `<h3>Audio · ${esc(itemName(o))}</h3>
       ${field('Volume', rng('volume', 0, 2, .05, o.volume ?? 1))}
       ${field('Mute', `<input type="checkbox" data-k="mute" ${o.mute ? 'checked' : ''}>`)}
       ${field('Fade in (s)', rng('fadeIn', 0, 5, .1, o.fadeIn || 0))}
@@ -1324,7 +1328,7 @@ function renderBin() {
   const b = $('#bin'); b.innerHTML = '';
   Object.values(assets).forEach(a => {
     const d = document.createElement('div'); d.className = 'asset' + (a.missing ? ' missing' : '');
-    d.innerHTML = `<div style="min-width:0"><div class="nm">${a.name}</div><div class="meta">${a.missing ? 're-import this file to relink' : (a.duration || 0).toFixed(1) + 's · ' + a.type + ' · click to add'}</div></div>`;
+    d.innerHTML = `<div style="min-width:0"><div class="nm">${esc(assetName(a))}</div><div class="meta">${a.missing ? 're-import this file to relink' : (a.duration || 0).toFixed(1) + 's · ' + a.type + ' · click to add'}</div></div>`;
     if (a.thumb) d.prepend(a.thumb); else { const c = document.createElement('canvas'); d.prepend(c); }
     d.onclick = () => { if (a.missing) return $('#file').click(); snap(true); S.clips.push(newClip(a)); renderAll(); save(); };
     b.appendChild(d);

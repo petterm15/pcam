@@ -33,3 +33,4 @@ Your clips never leave your device. After the first visit it works offline.
 - **Extract audio:** select a video clip → ♪ Extract audio puts its sound on the audio track, lined up exactly, and mutes the clip. ♪ Audio in the clip list adds just the sound of any video at the playhead. Audio stays in sync during playback (small automatic speed nudges, within a frame).
 - **To clip end / Match clip / To video end:** select a text, audio or layer to make it end exactly with its clip, cover the whole clip, or run to the end.
 - The timeline starts after the track names, so the first clip is never hidden under them.
+- **Rename:** select a clip or audio and type in the Name box (or long-press → Rename, or say “rename this to …”). ✎ in the clip list renames a file everywhere it's used. Clear the box to go back to the file name.

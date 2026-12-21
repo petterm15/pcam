@@ -416,6 +416,7 @@ function showCtx(x, y) {
   const items = [['Split at playhead', () => split()], ['Duplicate', () => { copyItem(); if (k !== 'clip') { const keep = T; seek(k === 'clip' ? o._e : o.end); pasteItem(); seek(keep); } else { snap(true); S.clips.splice(S.clips.indexOf(o) + 1, 0, { ...JSON.parse(JSON.stringify(o)), id: uid() }); renderAll(); save(); } }], ['Copy', copyItem], ['Paste here', pasteItem]];
   if (k === 'clip') items.push(['Copy attributes', () => { clipAttrs = {}; ATTR_KEYS.forEach(q => { if (o[q] !== undefined) clipAttrs[q] = JSON.parse(JSON.stringify(o[q])); }); status('Attributes copied.'); }], ['Paste attributes', pasteAttrs], ['Freeze frame here', freezeFrame], [o.reverse ? 'Play forwards' : 'Reverse', () => { snap(true); o.reverse = !o.reverse; renderAll(); save(); }], ['Follow face (reframe)', () => autoReframe([o]).then(status)]);
   if (k === 'aud') items.push(['Detect beats', () => runBeats().then(status)]);
+  if (k === 'clip' || k === 'aud') items.unshift(['Rename', () => renameItem(o)]);
   items.push(['Delete', () => del()]);
   m.innerHTML = items.map(([l], i) => `<button data-ci="${i}" ${l === 'Delete' ? 'class="danger"' : ''}>${l}</button>`).join('');
   m.style.display = 'flex'; const r = m.getBoundingClientRect();

@@ -114,3 +114,43 @@ CMDS.unshift(
   [/^import( from)? (camera roll|photos?|gallery)$/, () => { $('#fileRoll').click(); return 'Pick from your camera roll.'; }],
   [/^import( from)? files?$/, () => { $('#fileAny').click(); return 'Pick from Files.'; }],
 );
+
+/* ================= rename clips, audio and imported files ================= */
+function renameItem(o, name) {
+  o = o || findSel(); if (!o || !('asset' in o)) return 'Select a clip or audio first.';
+  if (name == null) { name = prompt('Name:', itemName(o)); if (name == null) return; }
+  snap(true); name = name.trim();
+  if (name && name !== assetName(assets[o.asset])) o.name = name; else delete o.name;
+  renderTimeline(); renderInspector(); save();
+  return o.name ? `Renamed to “${o.name}”.` : 'Name reset to the file name.';
+}
+function renameAsset(a, name) {
+  if (name == null) { name = prompt('Name for this file (everywhere it is used):', assetName(a)); if (name == null) return; }
+  snap(true); S.names = S.names || {}; name = name.trim();
+  if (name && name !== a.name) S.names[a.id] = name; else delete S.names[a.id];
+  renderAll(); save();
+  return `Renamed to “${assetName(a)}”.`;
+}
+const _riName = renderInspector;
+renderInspector = function () {
+  _riName();
+  const o = findSel(); if (!o || !sel || (sel.kind !== 'clip' && sel.kind !== 'aud')) return;
+  const h = $('#inspector h3');
+  h.insertAdjacentHTML('afterend', `<div class="row"><label>Name</label><input type="text" id="itemName" placeholder="${esc(assetName(assets[o.asset]))}" value="${esc(o.name || '')}" enterkeyhint="done"></div>`);
+  const inp = $('#itemName');
+  inp.onchange = () => { const m = renameItem(o, inp.value); if (m) status(m); };
+  inp.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') inp.blur(); };
+};
+const _rbName = renderBin;
+renderBin = function () {
+  _rbName();
+  const list = Object.values(assets);
+  $('#bin').querySelectorAll('.asset').forEach((d, i) => {
+    const a = list[i]; if (!a) return;
+    const b = document.createElement('button'); b.className = 'small'; b.textContent = '✎'; b.title = 'Rename';
+    b.onclick = e => { e.stopPropagation(); const m = renameAsset(a); if (m) status(m); };
+    const first = d.querySelector('button'); first ? d.insertBefore(b, first) : d.appendChild(b);
+    if (!first) b.style.marginLeft = 'auto';
+  });
+};
+CMDS.unshift([/^(rename|name|call) (this|it|the clip|the audio|clip|audio)( to| as)? (.+)$/, (m, txt, raw) => { const r = raw.replace(/[.!]+$/, '').match(/^(?:please |can you |could you )?(?:rename|name|call) (?:this|it|the clip|the audio|clip|audio)(?: to| as)? (.+)$/i); return renameItem(null, (r ? r[1] : m[4]).replace(/^["“']|["”']$/g, '')); }]);
