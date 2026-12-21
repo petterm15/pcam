@@ -35,3 +35,4 @@ Your clips never leave your device. After the first visit it works offline.
 - The timeline starts after the track names, so the first clip is never hidden under them.
 - **Rename:** select a clip or audio and type in the Name box (or long-press → Rename, or say “rename this to …”). ✎ in the clip list renames a file everywhere it's used. Clear the box to go back to the file name.
 - **Sync bars:** a selected text, audio or layer shows ⇤ and ⇥ bars at its ends. Tap one to slide it so it starts / ends exactly on the nearest cut (tap again for the next cut). A bar turns white when that end is exactly on a cut. Dragging near a cut pulls it on, with a dashed guide line.
+- **Overlays behind the person:** select a video/photo layer → Behind subject (or say “put the overlay behind the person”). Works like text behind subject, using the same AI cutout.

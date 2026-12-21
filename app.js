@@ -198,7 +198,7 @@ function resize() {
 }
 
 /* ---------------- AI subject cutout (MediaPipe) ---------------- */
-let segmenter = null, segState = 'idle', maskReady = false;
+let segmenter = null, segState = 'idle', maskReady = false, layerPass = 'front'; // layerPass: which layers drawLayers paints (behind-subject ones go first)
 async function loadSegmenter() {
   if (segState !== 'idle') return; segState = 'loading'; status('Loading AI subject cutout…');
   try {
@@ -405,7 +405,10 @@ function draw() {
   dctx.clearRect(0, 0, W, H);
   dctx.drawImage(frameC, 0, 0);
   for (const k in textBoxes) delete textBoxes[k];
-  if (behind.length) {
+  const layersOn = !(S.tracks.layer && S.tracks.layer.hide);
+  const behindLayers = layersOn && (S.layers || []).some(y => y.behind && T >= y.start && T < y.end);
+  if (behind.length || behindLayers) {
+    if (behindLayers) { layerPass = 'behind'; for (const f of HOOKS.layers) f(dctx); layerPass = 'front'; }
     behind.forEach(L => drawText(dctx, L, T));
     runSegmentation();
     if (maskReady) {
@@ -415,7 +418,7 @@ function draw() {
       dctx.drawImage(personC, 0, 0);
     }
   }
-  if (!(S.tracks.layer && S.tracks.layer.hide)) for (const f of HOOKS.layers) f(dctx);
+  if (layersOn) for (const f of HOOKS.layers) f(dctx);
   front.forEach(L => drawText(dctx, L, T));
   drawFx(dctx);
   for (const f of HOOKS.afterFx) f(dctx);

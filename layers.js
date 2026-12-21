@@ -13,7 +13,7 @@ const LAYER_DEF = { x: .5, y: .5, scale: .4, w: .4, h: .25, rot: 0, opacity: 1, 
 function layerLabel(y) {
   if (y.type === 'shape') return '◇ ' + (SHAPES[y.shape] || 'Shape');
   if (y.type === 'censor') return (y.follow === 'faces' ? '☺ ' : '▦ ') + (y.follow === 'faces' ? 'Blur faces' : y.mode === 'pixelate' ? 'Pixelate' : y.mode === 'black' ? 'Black box' : 'Blur box');
-  const a = assets[y.asset]; return (a && a.type === 'image' ? '▣ ' : '⧉ ') + (a ? a.name : 'missing file') + (y.key ? ' · green screen' : '') + (y.cutout ? ' · no bg' : '');
+  const a = assets[y.asset]; return (a && a.type === 'image' ? '▣ ' : '⧉ ') + (a ? a.name : 'missing file') + (y.key ? ' · green screen' : '') + (y.cutout ? ' · no bg' : '') + (y.behind ? ' · behind' : '');
 }
 
 /* ---------------- creating layers ---------------- */
@@ -190,6 +190,7 @@ function censorRect(ctx, y, cx, cy, w, h) {
 function drawLayers(ctx) {
   for (const y0 of S.layers) {
     const local = T - y0.start, dur = y0.end - y0.start; if (local < 0 || local >= dur) continue;
+    if (!!y0.behind !== (layerPass === 'behind')) continue;
     const y = kfEval({ ...LAYER_DEF, ...y0 }, local), an = animState(y, local, dur);
     const cx = y.x * W + an.dx, cy = y.y * H + an.dy;
     if (y.type === 'censor') {
@@ -295,6 +296,9 @@ function layerInspector() {
     ${field('Key out', chk('key', 'remove this colour') + `<input type="color" data-k="keyColor" value="${o.keyColor}"><button class="small" id="pickKey" title="Pick the colour from the screen">pick</button>`)}
     ${field('Tolerance', rng('keySim', 0, 1, .01, o.keySim))}${field('Edge softness', rng('keySmooth', 0, .5, .01, o.keySmooth))}
     ${field('Spill', chk('keySpill', 'remove green fringe'))}
+    <h3>Behind the person (AI)</h3>
+    ${field('Behind subject', chk('behind', 'put this under the person'))}
+    <div class="hint" style="margin-bottom:6px">Tucks this overlay behind the person in your main video, like text behind subject. Needs internet once to download the AI.</div>
     <h3>Background removal (AI)</h3>
     ${field('Cut out person', chk('cutout', 'remove background') + ` <span class="hint">${o.cutout ? (segState === 'ready' ? 'AI on' : segState === 'loading' ? 'loading AI…' : '') : ''}</span>`)}
     <div class="hint" style="margin-bottom:6px">Works on people (selfie / talking-head footage). Needs internet once to download the AI.</div>
@@ -338,7 +342,7 @@ function layerInspector() {
     if (window.EyeDropper) { try { const r = await new EyeDropper().open(); snap(true); y.keyColor = r.sRGBHex; y.key = true; renderInspector(); draw(); save(); } catch (e) { } }
     else status('Your browser has no colour picker — use the colour box instead (Chrome / Edge have the picker).');
   };
-  if (y.cutout) loadSegmenter();
+  if (y.cutout || y.behind) loadSegmenter();
   if (y.follow === 'faces') loadFaces();
 }
 const _riLayers = renderInspector;
@@ -363,7 +367,8 @@ function wireGeneric(el) {
       if (!kfSet(tgt, sel.kind, k, v)) tgt[k] = v;
       for (const m of multi) { const o2 = listOf(m.kind).find(x => x.id === m.id); if (o2 && m.kind === sel.kind && !['start', 'end', 'in'].includes(k)) o2[k] = v; }
       const sv = el.querySelector(`[data-v="${k}"]`); if (sv) sv.textContent = (+v).toFixed(+inp.step < 1 ? 2 : 0);
-      if (['start', 'end', 'in', 'shape', 'mode', 'follow', 'key', 'cutout', 'mask'].includes(k)) { renderTimeline(); if (['follow', 'cutout', 'key'].includes(k)) renderInspector(); } else draw();
+      if (k === 'behind' && v) loadSegmenter();
+      if (['start', 'end', 'in', 'shape', 'mode', 'follow', 'key', 'cutout', 'mask', 'behind'].includes(k)) { renderTimeline(); if (['follow', 'cutout', 'key'].includes(k)) renderInspector(); } else draw();
       save();
     };
     inp.addEventListener(inp.tagName === 'SELECT' || inp.type === 'checkbox' || inp.type === 'color' ? 'change' : 'input', h);

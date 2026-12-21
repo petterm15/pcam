@@ -227,3 +227,7 @@ CMDS.unshift(
 );
 // hide the bars while an item is being dragged (they come back when you let go)
 $('#tlscroll').addEventListener('pointerdown', e => { if (e.target.closest('.blk')) document.querySelectorAll('.syncBar').forEach(x => x.remove()); }, true);
+CMDS.unshift(
+  [/^(put|move|place|send) (the |this )?(layer|overlay|video|photo|image|it) (behind|under) (the )?(subject|person|me|them|him|her)$/, () => { const y = sel && sel.kind === 'layer' ? findSel() : S.layers[S.layers.length - 1]; if (!y) return 'Add an overlay first (⧉ Layers).'; snap(true); y.behind = true; loadSegmenter(); renderAll(); save(); return 'Overlay is now behind the person (AI cutout).'; }],
+  [/^(put|move|bring) (the |this )?(layer|overlay|video|photo|image|it) (in front|on top|above|over)( of)?( the)?( subject| person| me| them)?$/, () => { const y = sel && sel.kind === 'layer' ? findSel() : S.layers[S.layers.length - 1]; if (!y) return 'Add an overlay first.'; snap(true); y.behind = false; renderAll(); save(); return 'Overlay is on top again.'; }],
+);
