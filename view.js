@@ -81,15 +81,15 @@ $('#dbox').addEventListener('dblclick', e => { if (vz > 1 && !Object.keys(textBo
 
 /* ================= full-screen edit mode ================= */
 $('#tc').insertAdjacentHTML('afterend', `<button id="bFs" title="Full-screen edit mode ( \` )">⛶ Full screen</button><span id="fsbtns"><button id="fsPanel" title="Edit panel (P)">☰ Edit</button><button id="fsClips" title="Clips, script & notes">▤ Clips</button><button id="fsCmd" title="Command box">›_</button><button id="fsImport" title="Import">+</button><button id="fsExport" class="acc">Export</button></span>`);
-const isFs = () => document.body.classList.contains('fs');
+const isFs = () => document.body.classList.contains('fs'); let fsByEdit = false;
 function setFs(on) {
   document.body.classList.toggle('fs', on);
   document.body.classList.remove('fsPanel', 'fsClips', 'fsCmd');
   $('#bFs').textContent = on ? '✕ Exit' : '⛶ Full screen';
   const el = document.documentElement;
   try {
-    if (on && el.requestFullscreen && !document.fullscreenElement) el.requestFullscreen({ navigationUI: 'hide' }).catch(() => { });
-    else if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => { });
+    if (on && el.requestFullscreen && !document.fullscreenElement) { fsByEdit = true; el.requestFullscreen({ navigationUI: 'hide' }).catch(() => { fsByEdit = false; }); }
+    else if (!on && document.fullscreenElement && fsByEdit) { fsByEdit = false; document.exitFullscreen().catch(() => { }); }
   } catch (e) { }
   if (on && !el.requestFullscreen && !navigator.standalone && !localStorage.getItem('pcam.fsTip')) { localStorage.setItem('pcam.fsTip', '1'); status('Tip: on iPhone, Share → Add to Home Screen opens PCAM without Safari’s bars — even more room.'); }
   requestAnimationFrame(() => { fitPreview(); renderTimeline(); });

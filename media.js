@@ -231,3 +231,46 @@ CMDS.unshift(
   [/^(put|move|place|send) (the |this )?(layer|overlay|video|photo|image|it) (behind|under) (the )?(subject|person|me|them|him|her)$/, () => { const y = sel && sel.kind === 'layer' ? findSel() : S.layers[S.layers.length - 1]; if (!y) return 'Add an overlay first (⧉ Layers).'; snap(true); y.behind = true; loadSegmenter(); renderAll(); save(); return 'Overlay is now behind the person (AI cutout).'; }],
   [/^(put|move|bring) (the |this )?(layer|overlay|video|photo|image|it) (in front|on top|above|over)( of)?( the)?( subject| person| me| them)?$/, () => { const y = sel && sel.kind === 'layer' ? findSel() : S.layers[S.layers.length - 1]; if (!y) return 'Add an overlay first.'; snap(true); y.behind = false; renderAll(); save(); return 'Overlay is on top again.'; }],
 );
+
+/* ================= desktop: whole app full screen (no browser tabs / address bar); Esc leaves ================= */
+document.querySelector('header .sp').insertAdjacentHTML('afterend', '<button id="bAppFs" title="Full screen — hides the browser tabs (Esc to leave)">⛶</button>');
+const docFs = () => document.fullscreenElement || document.webkitFullscreenElement;
+function appFullscreen(on) {
+  const el = document.documentElement;
+  if (on && !docFs()) {
+    if (typeof fsByEdit !== 'undefined') fsByEdit = false; // ours, not the edit mode's
+    const r = el.requestFullscreen ? el.requestFullscreen({ navigationUI: 'hide' }) : el.webkitRequestFullscreen ? el.webkitRequestFullscreen() : null;
+    if (!r && !el.webkitRequestFullscreen) return status('This browser can’t go full screen from a web page — try F11 (Windows) or Ctrl+Cmd+F (Mac).');
+    if (r && r.catch) r.catch(() => status('Full screen was blocked by the browser — try F11 (Windows) or Ctrl+Cmd+F (Mac).'));
+  } else if (!on && docFs()) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+}
+let leavingPage = false;
+addEventListener('pagehide', () => leavingPage = true);
+addEventListener('beforeunload', () => leavingPage = true);
+const onFsChange = () => {
+  const on = !!docFs();
+  $('#bAppFs').textContent = on ? '✕ Exit full screen' : '⛶';
+  $('#bAppFs').classList.toggle('acc', on);
+  if (on) { localStorage.setItem('pcam.appFs', '1'); status('Full screen — press Esc to leave.'); }
+  else if (!leavingPage) localStorage.removeItem('pcam.appFs');
+  requestAnimationFrame(() => { fitPreview(); renderTimeline(); });
+};
+document.addEventListener('fullscreenchange', onFsChange);
+document.addEventListener('webkitfullscreenchange', onFsChange);
+$('#bAppFs').onclick = () => appFullscreen(!docFs());
+// Shift+F also toggles it (F alone is freeze frame)
+addEventListener('keydown', e => {
+  const t = e.target; if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable) return;
+  if (e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && e.code === 'KeyF') { e.preventDefault(); e.stopImmediatePropagation(); appFullscreen(!docFs()); }
+}, true);
+// were you in full screen last time? browsers only allow it after a click, so the first click / key brings it back
+if (!coarse() && localStorage.getItem('pcam.appFs')) {
+  status('Click anywhere to go back to full screen (Esc to leave).');
+  const back = e => {
+    if (e.target && e.target.closest && e.target.closest('#bAppFs')) return; // the button does it itself
+    removeEventListener('pointerdown', back, true); removeEventListener('keydown', back, true);
+    if (e.type === 'keydown' && e.key === 'Escape') { localStorage.removeItem('pcam.appFs'); return; }
+    if (!docFs()) appFullscreen(true);
+  };
+  addEventListener('pointerdown', back, true); addEventListener('keydown', back, true);
+}
