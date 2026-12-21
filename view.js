@@ -6,7 +6,7 @@ const dview = draft.parentNode;
 dview.insertAdjacentHTML('beforeend', `<div id="drow"><div id="dbox"></div>
   <div id="zbar"><button class="small" id="zIn" title="Zoom in">+</button><input type="range" id="vZoom" class="vert" min="100" max="800" step="5" value="100" title="Zoom into the preview"><button class="small" id="zOut" title="Zoom out">−</button><span id="zPct">100%</span><button class="small" id="zFit" title="Fit the whole frame">Fit</button></div></div>`);
 $('#dbox').appendChild(draft);
-let vz = 1, fitW = 0, fitH = 0, userQuality = null;
+let theaterOn = false, vz = 1, fitW = 0, fitH = 0, userQuality = null;
 function fitPreview() {
   const views = $('#views'), cs = getComputedStyle(views), padX = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight), padY = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
   const rawOn = $('#rawWrap') && getComputedStyle($('#rawWrap')).display !== 'none';
@@ -15,6 +15,7 @@ function fitPreview() {
   let aw = views.clientWidth - padX, ah = views.clientHeight - padY - lblH;
   if (rawOn) aw = (aw - 14) / 2;
   aw -= zbw;
+  if (theaterOn) return sizeTheater();
   const s = Math.max(.05, Math.min(aw / W, ah / H));
   fitW = Math.floor(W * s); fitH = Math.floor(H * s);
   applyZoom(vz, true);
@@ -110,5 +111,105 @@ addEventListener('keydown', e => {
   else if (e.key === 'Escape' && isFs()) setFs(false);
   else if ((e.key === 'p' || e.key === 'P') && isFs() && !e.ctrlKey && !e.metaKey) fsSide('inspector');
   else if (e.key === 'z' && !e.ctrlKey && !e.metaKey && !e.altKey) { applyZoom(vz > 1 ? 1 : 2); }
+});
+
+/* ================= full-screen viewer: just the video, as big as the screen allows ================= */
+document.body.insertAdjacentHTML('beforeend', `<div id="theater"><div id="thHint">swipe down or ✕ to go back to editing</div><div id="thStage"></div>
+  <div id="thBar"><button id="thPlay" class="acc">▶</button><input type="range" id="thScrub" min="0" max="1000" value="0"><span id="thTc">0:00</span><button id="thClose" title="Exit (Esc)">✕</button></div></div>`);
+$('#tc').insertAdjacentHTML('beforebegin', '<button id="bWatch" title="Watch full screen (V)">⛶ Watch</button>');
+let thHide = 0, thQ = null;
+function sizeTheater() {
+  const st = $('#thStage'), s = Math.min(st.clientWidth / W, st.clientHeight / H) || 1;
+  draft.style.width = Math.floor(W * s) + 'px'; draft.style.height = Math.floor(H * s) + 'px';
+}
+function thPoke() { $('#theater').classList.remove('idle'); clearTimeout(thHide); thHide = setTimeout(() => playing && $('#theater').classList.add('idle'), 2500); }
+function setTheater(on) {
+  if (on === theaterOn) return;
+  theaterOn = on; const th = $('#theater');
+  th.classList.toggle('on', on); document.body.classList.toggle('theater', on);
+  if (on) {
+    if (vz > 1) applyZoom(1);
+    $('#thStage').appendChild(draft);
+    if (quality < 1) { thQ = quality; quality = 1; resize(); }
+    try { if (th.requestFullscreen && !document.fullscreenElement) th.requestFullscreen({ navigationUI: 'hide' }).catch(() => { }); } catch (e) { }
+    sizeTheater(); thPoke(); thLoop();
+  } else {
+    $('#dbox').appendChild(draft);
+    if (thQ != null) { quality = thQ; thQ = null; resize(); }
+    if (document.fullscreenElement === th) document.exitFullscreen().catch(() => { });
+    requestAnimationFrame(fitPreview);
+  }
+}
+function thLoop() {
+  if (!theaterOn) return;
+  const tot = total() || 1;
+  if (document.activeElement !== $('#thScrub')) $('#thScrub').value = Math.round(T / tot * 1000);
+  $('#thTc').textContent = fmt(T) + ' / ' + fmt(tot);
+  $('#thPlay').textContent = playing ? '❚❚' : '▶';
+  requestAnimationFrame(thLoop);
+}
+$('#bWatch').onclick = () => setTheater(true);
+$('#thClose').onclick = e => { e.stopPropagation(); setTheater(false); };
+$('#thPlay').onclick = e => { e.stopPropagation(); playing ? stop() : play(); thPoke(); };
+$('#thScrub').oninput = e => { seek(+e.target.value / 1000 * total()); thPoke(); };
+$('#theater').addEventListener('pointermove', thPoke);
+let thDown = null;
+$('#theater').addEventListener('pointerdown', e => { thPoke(); thDown = { x: e.clientX, y: e.clientY }; });
+$('#theater').addEventListener('pointerup', e => { if (thDown && e.target.id === 'thStage' && Math.hypot(e.clientX - thDown.x, e.clientY - thDown.y) < 10) playing ? stop() : play(); thDown = null; });
+new ResizeObserver(() => theaterOn && sizeTheater()).observe($('#thStage'));
+addEventListener('orientationchange', () => setTimeout(() => theaterOn && sizeTheater(), 300));
+document.addEventListener('fullscreenchange', () => { if (theaterOn) requestAnimationFrame(sizeTheater); });
+addEventListener('keydown', e => {
+  const t = e.target; if (t.tagName === 'INPUT' && t.id !== 'thScrub' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable) return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === 'v' || e.key === 'V') { e.preventDefault(); setTheater(!theaterOn); }
+  else if (theaterOn && e.key === 'Escape') { e.stopImmediatePropagation(); setTheater(false); }
+}, true);
+
+/* ================= pull-down bar: drag to grow the preview, pull all the way to go full screen ================= */
+$('#views').insertAdjacentHTML('afterend', '<div id="pullBar" title="Drag down for a bigger preview — pull all the way (or tap) for full screen"><i></i><span>pull down for full screen</span></div>');
+const mobileL = () => matchMedia('(max-width: 820px)').matches;
+(() => {
+  const st = localStorage.getItem('pcam.pull');
+  if (st) { const v = JSON.parse(st); if (v.tlh) document.documentElement.style.setProperty('--tlh', v.tlh + 'px'); if (v.pvH) document.documentElement.style.setProperty('--pvH', v.pvH + 'px'); }
+})();
+$('#pullBar').addEventListener('pointerdown', e => {
+  e.preventDefault(); const bar = $('#pullBar'), lab = bar.querySelector('span'), y0 = e.clientY, root = document.documentElement;
+  const mob = mobileL(), tl0 = $('#timeline').offsetHeight, st0 = $('#views').offsetHeight, top0 = $('#views').getBoundingClientRect().top;
+  let moved = false, armed = false, val = null;
+  bar.setPointerCapture(e.pointerId); bar.classList.add('drag');
+  const mv = ev => {
+    const dy = ev.clientY - y0; if (Math.abs(dy) > 6) moved = true; if (!moved) return;
+    if (mob) {
+      // grow the preview; past the bottom of the screen = full screen
+      const max = innerHeight - Math.max(0, top0) - 40; val = Math.round(clamp(st0 + dy, 160, max)); armed = st0 + dy > max + 30 || ev.clientY > innerHeight - 50;
+      root.style.setProperty('--pvH', val + 'px');
+    } else {
+      const min = 70; val = Math.round(clamp(tl0 - dy, min, innerHeight * .6)); armed = tl0 - dy < min - 40;
+      root.style.setProperty('--tlh', val + 'px');
+    }
+    bar.classList.toggle('armed', armed); lab.textContent = armed ? 'release for full screen' : 'pull down for full screen';
+    fitPreview();
+  };
+  const up = () => {
+    bar.removeEventListener('pointermove', mv); bar.removeEventListener('pointerup', up); bar.removeEventListener('pointercancel', up);
+    bar.classList.remove('drag', 'armed'); lab.textContent = 'pull down for full screen';
+    if (!moved || armed) {
+      if (armed) { root.style.setProperty(mob ? '--pvH' : '--tlh', (mob ? st0 : tl0) + 'px'); } // spring back underneath
+      setTheater(true);
+    } else if (val != null) {
+      const v = JSON.parse(localStorage.getItem('pcam.pull') || '{}'); v[mob ? 'pvH' : 'tlh'] = val; localStorage.setItem('pcam.pull', JSON.stringify(v));
+    }
+    requestAnimationFrame(() => { fitPreview(); renderTimeline(); });
+  };
+  bar.addEventListener('pointermove', mv); bar.addEventListener('pointerup', up); bar.addEventListener('pointercancel', up);
+});
+$('#pullBar').addEventListener('dblclick', () => { const r = document.documentElement.style; r.removeProperty('--tlh'); r.removeProperty('--pvH'); localStorage.removeItem('pcam.pull'); fitPreview(); renderTimeline(); });
+// in the full-screen viewer, swipe down to go back
+let thSw = null;
+$('#theater').addEventListener('touchstart', e => { thSw = e.touches.length === 1 && e.target.closest('#thStage') ? { y: e.touches[0].clientY, x: e.touches[0].clientX } : null; }, { passive: true });
+$('#theater').addEventListener('touchend', e => {
+  if (!thSw) return; const t = e.changedTouches[0], dy = t.clientY - thSw.y, dx = Math.abs(t.clientX - thSw.x); thSw = null;
+  if (dy > 90 && dx < dy * .6) setTheater(false);
 });
 fitPreview();

@@ -22,6 +22,7 @@ A video editor that runs entirely in your browser, with a black-and-white interf
 - **Text and captions:** auto-captions (Whisper, on-device), 9 text styles, 16 in and 5 out animations, 17 fonts, text behind the subject (AI cut-out).
 - **Export:** MP4 at 720p, 1080p or 1440p and 24, 30 or 60 fps. On a phone, the share sheet saves the video to Photos or sends it straight to TikTok or Instagram. Also exports captions as .srt, a GIF, audio only (WAV) and a cover image with a headline. Fix loudness sets speech to −14 LUFS. You can save and open project files.
 - **Preview zoom and full screen:** a vertical slider next to the preview zooms up to 800% (also pinch, Ctrl+scroll, or Z). Drag an empty area to move around. ⛶ Full screen (or the ` key) hides the side panels so the video fills the screen; ☰ Edit and ▤ Clips open them as drawers.
+- **Pull-down bar** under the preview: drag down for a bigger preview, pull all the way (or tap it) for a full-screen viewer with play/scrub — swipe down, ✕ or Esc to go back. Double-tap the bar to reset. **⛶ Watch** (or V) opens the viewer too.
 - **Stock footage:** search free Pexels videos and photos (free API key) and add them as clips or full-screen b-roll.
 - **On your phone:** imported clips are kept on the device, so projects reopen without re-importing. Pinch to zoom the timeline; long-press a clip for a menu.
 
