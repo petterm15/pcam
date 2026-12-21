@@ -154,3 +154,76 @@ renderBin = function () {
   });
 };
 CMDS.unshift([/^(rename|name|call) (this|it|the clip|the audio|clip|audio)( to| as)? (.+)$/, (m, txt, raw) => { const r = raw.replace(/[.!]+$/, '').match(/^(?:please |can you |could you )?(?:rename|name|call) (?:this|it|the clip|the audio|clip|audio)(?: to| as)? (.+)$/i); return renameItem(null, (r ? r[1] : m[4]).replace(/^["“']|["”']$/g, '')); }]);
+
+/* ================= sync bars: tap the bar at either end to slide text / audio / layers onto the nearest cut ================= */
+function cutPoints() { layout(); const p = new Set([0]); S.clips.forEach(c => { p.add(+c._s.toFixed(4)); p.add(+c._e.toFixed(4)); }); return [...p].sort((a, b) => a - b); }
+function nearestCut(t) { let best = 0, bd = Infinity; for (const p of cutPoints()) { const d = Math.abs(p - t); if (d < bd) { bd = d; best = p; } } return best; }
+function spanOf(o, kind) { return kind === 'aud' ? [o.start, o.start + audLen(o)] : [o.start, o.end]; }
+function slideTo(o, kind, edge) {
+  if (!S.clips.length) return 'Add a clip first.';
+  const [s, e] = spanOf(o, kind), len = e - s;
+  const cur = edge === 'start' ? s : e;
+  // only cuts it can actually reach (an end can't sit before its own length)
+  const cuts = cutPoints().filter(p => edge === 'start' || p >= len - 1e-3);
+  if (!cuts.length) return 'It is longer than the video up to the first cut.';
+  let target = cuts.reduce((b, p) => Math.abs(p - cur) < Math.abs(b - cur) ? p : b, cuts[0]);
+  // already lined up there? jump to the next cut in that direction
+  if (Math.abs(target - cur) < 1e-3) {
+    const nxt = edge === 'start' ? [...cuts].reverse().find(p => p < cur - 1e-3) : cuts.find(p => p > cur + 1e-3);
+    if (nxt == null) return edge === 'start' ? 'Already starts exactly on the first cut.' : 'Already ends exactly on the last cut.';
+    target = nxt;
+  }
+  const ns = edge === 'start' ? target : target - len;
+  snap(true);
+  o.start = ns; if (kind !== 'aud') o.end = ns + len;
+  renderTimeline(); renderInspector(); draw(); save();
+  showGuide(target, true);
+  return `${edge === 'start' ? 'Starts' : 'Ends'} exactly on the cut at ${fmt(target)}.`;
+}
+// guide line shown when something locks onto a cut
+$('#tlinner').insertAdjacentHTML('beforeend', '<div id="snapGuide"></div>');
+let guideT = 0, lastGuide = null;
+function showGuide(t, flash) {
+  const g = $('#snapGuide'); if (!g) return; g.style.left = t * pps + 'px'; g.classList.add('on');
+  clearTimeout(guideT); if (flash) guideT = setTimeout(() => g.classList.remove('on'), 700);
+}
+const hideGuide = () => { const g = $('#snapGuide'); if (g) g.classList.remove('on'); lastGuide = null; };
+addEventListener('pointerup', () => setTimeout(hideGuide, 250));
+// stronger pull towards clip cuts (bigger on touch screens), with a guide line + tiny buzz when it locks on
+const _snapMedia = snapTime;
+snapTime = function (t, self) {
+  let r = _snapMedia(t, self);
+  if (!$('#snapOn') || !$('#snapOn').checked) return r;
+  const reach = (coarse() ? 26 : 16) / pps, c = nearestCut(t);
+  if (Math.abs(c - t) < reach && (Math.abs(r - t) < 1e-9 || Math.abs(r - t) > Math.abs(c - t))) r = c;
+  if (cutPoints().some(p => Math.abs(p - r) < 1e-4)) {
+    showGuide(r);
+    if (lastGuide !== r) { lastGuide = r; if (navigator.vibrate) navigator.vibrate(8); }
+  } else { const g = $('#snapGuide'); if (g) g.classList.remove('on'); lastGuide = null; }
+  return r;
+};
+// the bars themselves, on the selected item
+const _rtMedia = renderTimeline;
+renderTimeline = function () {
+  _rtMedia();
+  if (!$('#snapGuide')) $('#tlinner').insertAdjacentHTML('beforeend', '<div id="snapGuide"></div>');
+  const o = findSel(); if (!o || !sel || !['text', 'aud', 'layer'].includes(sel.kind)) return;
+  const kind = sel.kind, b = document.querySelector('.blk.sel'); if (!b) return;
+  const tr = b.parentNode, [s, e] = spanOf(o, kind);
+  [['start', s], ['end', e]].forEach(([edge, t]) => {
+    const onCut = cutPoints().some(p => Math.abs(p - t) < 1e-3);
+    const bar = document.createElement('div'); bar.className = 'syncBar ' + edge + (onCut ? ' on' : '');
+    bar.textContent = edge === 'start' ? '⇤' : '⇥';
+    bar.title = edge === 'start' ? 'Slide so it starts exactly on the nearest cut (tap again for the one before)' : 'Slide so it ends exactly on the nearest cut (tap again for the next one)';
+    bar.style.left = (edge === 'start' ? t * pps - 22 : t * pps + 2) + 'px';
+    bar.onpointerdown = ev => ev.stopPropagation();
+    bar.onclick = ev => { ev.stopPropagation(); status(slideTo(o, kind, edge)); };
+    tr.appendChild(bar);
+  });
+};
+CMDS.unshift(
+  [/^(slide|snap|move|sync) (it |this )?(to )?(the )?(clip start|start of (the )?clip|cut)$/, () => { const o = findSel(); return o && sel ? slideTo(o, sel.kind, 'start') : 'Select a text or audio first.'; }],
+  [/^(slide|snap|move|sync) (it |this )?(to )?(the )?(clip end|end of (the )?clip)$/, () => { const o = findSel(); return o && sel ? slideTo(o, sel.kind, 'end') : 'Select a text or audio first.'; }],
+);
+// hide the bars while an item is being dragged (they come back when you let go)
+$('#tlscroll').addEventListener('pointerdown', e => { if (e.target.closest('.blk')) document.querySelectorAll('.syncBar').forEach(x => x.remove()); }, true);

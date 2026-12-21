@@ -217,6 +217,11 @@ body.theater #pullBar{display:none}
 #impMenu.on{display:flex}#impMenu button{text-align:left;padding:12px 14px;font-size:15px;border:none;background:#1a1a1a}
 #impMenu button small{display:block;color:var(--dim);font-size:11px;font-weight:400;margin-top:2px}
 #impMenu button:hover{background:#fff;color:#000}#impMenu button:hover small{color:#333}
+
+.syncBar{position:absolute;top:4px;bottom:4px;width:20px;z-index:3;display:flex;align-items:center;justify-content:center;background:#222;color:#fff;border:1px solid #888;border-radius:5px;font-size:12px;cursor:pointer;user-select:none;-webkit-user-select:none}
+.syncBar:hover{background:#fff;color:#000}.syncBar.on{background:#fff;color:#000;border-color:#fff}
+@media (pointer:coarse){.syncBar{width:24px}}
+#snapGuide{position:absolute;top:0;bottom:0;width:0;border-left:2px dashed #fff;z-index:4;pointer-events:none;display:none}#snapGuide.on{display:block}
 </style>
 </head>
 <body>
@@ -327,15 +332,15 @@ body.theater #pullBar{display:none}
 </div></div>
 <div id="busy"><div id="busyText">Working…</div></div>
 
-<script src="app.js?v=16"></script>
-<script src="commands.js?v=16"></script>
-<script src="layers.js?v=16"></script>
-<script src="sfx.js?v=16"></script>
-<script src="grade.js?v=16"></script>
-<script src="extras.js?v=16"></script>
-<script src="more.js?v=16"></script>
-<script src="view.js?v=16"></script>
-<script src="media.js?v=16"></script>
+<script src="app.js?v=17"></script>
+<script src="commands.js?v=17"></script>
+<script src="layers.js?v=17"></script>
+<script src="sfx.js?v=17"></script>
+<script src="grade.js?v=17"></script>
+<script src="extras.js?v=17"></script>
+<script src="more.js?v=17"></script>
+<script src="view.js?v=17"></script>
+<script src="media.js?v=17"></script>
 <script>
   // phone layout tabs
   document.getElementById('app').appendChild(document.getElementById('mtabs'));
