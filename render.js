@@ -6,7 +6,7 @@
 
 let MBP = null;
 const mbLoad = () => MBP || (MBP = import('./lib/mediabunny.min.mjs'));
-const fastOk = () => typeof VideoEncoder === 'function' && typeof VideoDecoder === 'function' && typeof VideoFrame === 'function' && typeof OfflineAudioContext === 'function' && localStorage.getItem('pcam.fastExport') !== '0';
+const fastOk = () => typeof VideoEncoder === 'function' && typeof AudioEncoder === 'function' && typeof VideoDecoder === 'function' && typeof VideoFrame === 'function' && typeof OfflineAudioContext === 'function' && localStorage.getItem('pcam.fastExport') !== '0';
 let xRun = null;                                 // the export in progress
 const xClip = new Map(), xLay = new Map();       // clip / layer id -> picture for the frame being rendered
 HOOKS.source.push(c => (xRun && xClip.get(c.id)) || null);
@@ -197,7 +197,7 @@ async function exportFast() {
     busy('Mixing the sound…');
     const mix = await mixAudio(dur);
     let as = null;
-    if (mix) { const ac = await M.getFirstEncodableAudioCodec(['aac', 'opus'], { numberOfChannels: 2, sampleRate: 48000, bitrate: 192000 }); if (ac) { as = new M.AudioBufferSource({ codec: ac, bitrate: 192000 }); out.addAudioTrack(as); } }
+    if (mix) { const ac = await M.getFirstEncodableAudioCodec(['aac', 'opus'], { numberOfChannels: 2, sampleRate: 48000, bitrate: 192000 }); if (!ac) throw new Error("this browser can't encode the sound"); as = new M.AudioBufferSource({ codec: ac, bitrate: 192000 }); out.addAudioTrack(as); }
     await out.start();
     const audioDone = as ? as.add(mix).then(() => as.close()) : Promise.resolve();
     feeds = planFeeds(fps, N);
