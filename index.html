@@ -163,6 +163,23 @@ body.toolSlip #trV .blk.clip{cursor:ew-resize}body.toolSlide #trV .blk.clip{curs
 .mcA canvas{display:block;width:100%;height:auto;background:#000}
 .mcA span{position:absolute;left:4px;top:3px;font-size:10px;background:rgba(0,0,0,.6);padding:1px 4px;border-radius:3px}
 .mcA.live{border-color:#ff3b30}
+
+/* raw clip swipe + guide */
+#rawWrap{touch-action:pan-y;cursor:grab}
+.swipeHint{opacity:.55;text-transform:none;letter-spacing:0;margin-left:6px}
+#rawTab{position:absolute;left:0;top:50%;margin-top:-22px;height:44px;padding:0 10px 0 8px;border-radius:0 10px 10px 0;border:1px solid var(--line);border-left:0;background:#111;font-size:12px;display:none;z-index:4;touch-action:none}
+#rawTab.on{display:block}
+body.fs #rawTab{display:none!important}
+#guideBg{position:fixed;inset:0;z-index:160;background:rgba(0,0,0,.75);display:none;align-items:center;justify-content:center;padding:14px}
+#guideBox{background:#0b0b0b;border:1px solid #444;border-radius:14px;width:min(880px,100%);height:min(640px,calc(100dvh - 28px));display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 60px #000}
+.gHead{display:flex;gap:10px;align-items:center;padding:12px 14px;border-bottom:1px solid var(--line)}.gHead b{white-space:nowrap}.gHead input{flex:1;min-width:0}
+.gBody{flex:1;display:flex;min-height:0}
+#gNav{width:190px;flex:none;overflow:auto;border-right:1px solid var(--line);padding:6px;display:flex;flex-direction:column;gap:2px}
+#gNav button{background:none;border:0;text-align:left;padding:8px 10px;border-radius:7px;font-size:13px;color:var(--dim)}#gNav button.on,#gNav button:hover{background:#fff;color:#000}
+#gText{flex:1;overflow:auto;padding:4px 22px 22px;font-size:14px;line-height:1.6}
+#gText h2{font-size:18px;margin:14px 0 8px}#gText li{margin:5px 0}#gText ul.ex li{font-family:ui-monospace,monospace;font-size:13px}
+#gText small{color:var(--dim)}.keys td{padding:4px 14px 4px 0;vertical-align:top}.keys td:first-child{font-family:ui-monospace,monospace;white-space:nowrap}
+@media (max-width:640px){.gBody{flex-direction:column}#gNav{width:auto;flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line)}#gNav button{white-space:nowrap}#gText{padding:4px 14px 18px}}
 #busyText{white-space:pre-line;text-align:center;max-width:90vw;line-height:1.5}
 #busy{position:fixed;inset:0;background:rgba(0,0,0,.75);display:none;align-items:center;justify-content:center;z-index:60;font-size:16px}
 #scopes{position:absolute;right:8px;bottom:8px;width:240px;height:135px;border:1px solid var(--line);border-radius:6px;display:none;pointer-events:none;z-index:3}
@@ -388,18 +405,19 @@ button.dots{flex:none;font-size:16px;line-height:1;padding:4px 9px;margin-left:a
 </div></div>
 <div id="busy"><div id="busyText">Working…</div></div>
 
-<script src="app.js?v=26"></script>
-<script src="commands.js?v=26"></script>
-<script src="layers.js?v=26"></script>
-<script src="sfx.js?v=26"></script>
-<script src="grade.js?v=26"></script>
-<script src="extras.js?v=26"></script>
-<script src="more.js?v=26"></script>
-<script src="view.js?v=26"></script>
-<script src="media.js?v=26"></script>
-<script src="cloud.js?v=26"></script>
-<script src="render.js?v=26"></script>
-<script src="pro.js?v=26"></script>
+<script src="app.js?v=28"></script>
+<script src="commands.js?v=28"></script>
+<script src="layers.js?v=28"></script>
+<script src="sfx.js?v=28"></script>
+<script src="grade.js?v=28"></script>
+<script src="extras.js?v=28"></script>
+<script src="more.js?v=28"></script>
+<script src="view.js?v=28"></script>
+<script src="media.js?v=28"></script>
+<script src="cloud.js?v=28"></script>
+<script src="render.js?v=28"></script>
+<script src="pro.js?v=28"></script>
+<script src="ui.js?v=28"></script>
 <script>
   // phone layout tabs
   document.getElementById('app').appendChild(document.getElementById('mtabs'));
