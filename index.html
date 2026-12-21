@@ -234,7 +234,17 @@ body.theater #pullBar{display:none}
 @media (max-width:1600px){header .lng{display:none}}
 @media (max-width:820px){#bLeftTg,#bRightTg{display:none}}
 #tlbar{overflow-x:auto;scrollbar-width:thin}#tlbar>*{flex:none}#tlbar button{white-space:nowrap}
-#bin .asset{flex-wrap:wrap}#bin .asset>div{flex:1 1 110px}
+#bin .asset>div{flex:1;min-width:0}#bin .asset .meta{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+#order{display:flex;flex-direction:column;gap:4px;margin-bottom:10px}
+.ordRow{display:flex;align-items:center;gap:7px;padding:5px 6px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);cursor:pointer;user-select:none;-webkit-user-select:none;position:relative}
+.ordRow.on{border-color:#fff}.ordRow.dragging{z-index:5;box-shadow:0 8px 24px #000;border-color:#fff;opacity:.95;cursor:grabbing}
+.ordRow .grip{cursor:grab;touch-action:none;color:var(--dim);padding:6px 3px;font-size:14px;letter-spacing:-2px}
+.ordRow .num{color:var(--dim);font:11px ui-monospace,monospace;width:14px;text-align:right}
+.ordRow canvas{border-radius:4px;background:#000;flex:none;object-fit:cover}
+.ordRow .ot{min-width:0;flex:1}.ordRow .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600;font-size:12px}.ordRow .meta{color:var(--dim);font-size:11px;white-space:nowrap}
+button.dots{flex:none;font-size:16px;line-height:1;padding:4px 9px;margin-left:auto}
+@media (pointer:coarse){.ordRow .grip{padding:10px 6px;font-size:18px}button.dots{padding:8px 12px}}
 </style>
 </head>
 <body>
@@ -345,15 +355,15 @@ body.theater #pullBar{display:none}
 </div></div>
 <div id="busy"><div id="busyText">Working…</div></div>
 
-<script src="app.js?v=20"></script>
-<script src="commands.js?v=20"></script>
-<script src="layers.js?v=20"></script>
-<script src="sfx.js?v=20"></script>
-<script src="grade.js?v=20"></script>
-<script src="extras.js?v=20"></script>
-<script src="more.js?v=20"></script>
-<script src="view.js?v=20"></script>
-<script src="media.js?v=20"></script>
+<script src="app.js?v=21"></script>
+<script src="commands.js?v=21"></script>
+<script src="layers.js?v=21"></script>
+<script src="sfx.js?v=21"></script>
+<script src="grade.js?v=21"></script>
+<script src="extras.js?v=21"></script>
+<script src="more.js?v=21"></script>
+<script src="view.js?v=21"></script>
+<script src="media.js?v=21"></script>
 <script>
   // phone layout tabs
   document.getElementById('app').appendChild(document.getElementById('mtabs'));

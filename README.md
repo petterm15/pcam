@@ -38,3 +38,4 @@ Your clips never leave your device. After the first visit it works offline.
 - **Overlays behind the person:** select a video/photo layer → Behind subject (or say “put the overlay behind the person”). Works like text behind subject, using the same AI cutout.
 - **Desktop full screen:** ⛶ in the top bar (or Shift+F) hides the browser tabs and address bar; Esc leaves. If you reload while in full screen, the first click brings it back.
 - **Side panels:** ◧ Clips and Edit ◨ in the top bar show / hide the left and right panels (remembered). The layout now always fits the window, so Export and the Edit panel are never cut off.
+- **Reorder from the left panel:** “In your video” lists your clips in order — drag ⋮⋮ to rearrange, tap a row to jump to it. ⋯ on each clip: move up/down/start/end, rename, duplicate, extract audio, delete. ⋯ on each imported file: add, add as overlay, sound only, rename, delete file.

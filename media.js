@@ -294,3 +294,120 @@ if (localStorage.getItem('pcam.noRight')) setPanel('right', false);
 $('#bAppFs').textContent = '⛶ Full screen';
 const _fsLabel = () => { $('#bAppFs').textContent = docFs() ? '✕ Exit full screen' : '⛶ Full screen'; };
 document.addEventListener('fullscreenchange', _fsLabel); document.addEventListener('webkitfullscreenchange', _fsLabel);
+
+/* ================= left panel: "In your video" list (drag to reorder) + ⋯ menus with delete ================= */
+$('#bin').insertAdjacentHTML('afterend', '<h3 id="orderHead">In your video <span class="hint" style="text-transform:none;letter-spacing:0;font-weight:400">— drag ⋮⋮ to reorder</span></h3><div id="order"></div>');
+function popMenu(anchor, items) {
+  const m = $('#ctxMenu'), r = anchor.getBoundingClientRect();
+  m.innerHTML = items.map(([l, , danger], i) => `<button data-ci="${i}" ${danger ? 'class="danger"' : ''}>${l}</button>`).join('');
+  m.style.display = 'flex'; const mr = m.getBoundingClientRect();
+  m.style.left = clamp(r.right - mr.width, 6, innerWidth - mr.width - 6) + 'px';
+  m.style.top = (r.bottom + mr.height + 6 < innerHeight ? r.bottom + 4 : Math.max(6, r.top - mr.height - 4)) + 'px';
+  m.querySelectorAll('button').forEach(b => b.onclick = e => { e.stopPropagation(); m.style.display = 'none'; const res = items[+b.dataset.ci][1](); if (typeof res === 'string') status(res); });
+}
+function thumbCopy(a, size = 40) {
+  const c = document.createElement('canvas'); c.width = c.height = 88; c.style.width = c.style.height = size + 'px';
+  if (a && a.thumb) c.getContext('2d').drawImage(a.thumb, 0, 0); return c;
+}
+function moveClip(c, to) {
+  const i = S.clips.indexOf(c); to = clamp(to, 0, S.clips.length - 1); if (i < 0 || i === to) return;
+  snap(true); S.clips.splice(i, 1); S.clips.splice(to, 0, c); renderAll(); save();
+  return `Moved to position ${to + 1}.`;
+}
+function deleteClip(c) { sel = { kind: 'clip', id: c.id }; multi = []; del(); return 'Clip deleted (Undo brings it back).'; }
+function duplicateClip(c) { snap(true); const n = { ...JSON.parse(JSON.stringify(c)), id: uid() }; S.clips.splice(S.clips.indexOf(c) + 1, 0, n); renderAll(); save(); return 'Duplicated.'; }
+async function deleteAsset(a) {
+  const uses = S.clips.filter(c => c.asset === a.id).length + S.audio.filter(x => x.asset === a.id).length + S.layers.filter(y => y.asset === a.id).length;
+  if (!confirm(`Delete ${assetName(a)}?` + (uses ? `\n\nIt is used ${uses} time${uses > 1 ? 's' : ''} in your video — ${uses > 1 ? 'those' : 'that'} will be removed too.` : '') + '\n\nYou can re-import the file later.')) return;
+  snap(true);
+  S.clips = S.clips.filter(c => c.asset !== a.id); S.audio = S.audio.filter(x => x.asset !== a.id); S.layers = S.layers.filter(y => y.asset !== a.id);
+  if (S.names) delete S.names[a.id];
+  if (a.el && a.el.pause) a.el.pause();
+  if (a.url) setTimeout(() => URL.revokeObjectURL(a.url), 1000);
+  delete assets[a.id]; sel = null; multi = [];
+  try { await mReq('readwrite', s => s.delete(a.id)); } catch (e) { }
+  renderAll(); save();
+  status(`Deleted ${assetName(a)}.`);
+}
+function clipMenu(c, btn) {
+  const i = S.clips.indexOf(c), a = assets[c.asset], n = S.clips.length, items = [];
+  if (i > 0) items.push(['⇡ Move to start', () => moveClip(c, 0)], ['↑ Move up', () => moveClip(c, i - 1)]);
+  if (i < n - 1) items.push(['↓ Move down', () => moveClip(c, i + 1)], ['⇣ Move to end', () => moveClip(c, n - 1)]);
+  items.push(['✎ Rename', () => renameItem(c)], ['⧉ Duplicate', () => duplicateClip(c)]);
+  if (a && a.type === 'video' && !c.freeze) items.push(['♪ Extract audio', () => extractAudio(c)]);
+  items.push(['🗑 Delete', () => deleteClip(c), true]);
+  popMenu(btn, items);
+}
+function assetMenu(a, btn) {
+  const items = [];
+  if (!a.missing) {
+    items.push(['＋ Add to the end of the video', () => { snap(true); if (a.type === 'audio') S.audio.push(newAud(a, T)); else S.clips.push(newClip(a)); renderAll(); save(); return `Added ${assetName(a)}.`; }]);
+    if (a.type !== 'audio') items.push(['⧉ Add as overlay (at playhead)', () => { snap(true); addMediaLayer(a, T); }]);
+    if (a.type === 'video') items.push(['♪ Use its sound only', () => audioFromAsset(a)]);
+  } else items.push(['↻ Re-import this file', () => $('#file').click()]);
+  items.push(['✎ Rename', () => renameAsset(a)], ['🗑 Delete file', () => { deleteAsset(a); }, true]);
+  popMenu(btn, items);
+}
+// bin: one ⋯ button instead of a row of little buttons
+const _rbDots = renderBin;
+renderBin = function () {
+  _rbDots();
+  const list = Object.values(assets);
+  $('#bin').querySelectorAll('.asset').forEach((d, i) => {
+    const a = list[i]; if (!a) return;
+    d.querySelectorAll('button').forEach(b => b.remove());
+    const b = document.createElement('button'); b.className = 'small dots'; b.textContent = '⋯'; b.title = 'More: add, overlay, rename, delete…';
+    b.onclick = e => { e.stopPropagation(); assetMenu(a, b); };
+    d.appendChild(b);
+  });
+};
+// the ordered list of clips in the edit
+let ordDrag = null;
+function renderOrder() {
+  const box = $('#order'); if (!box || ordDrag) return;
+  layout(); box.innerHTML = '';
+  $('#orderHead').style.display = S.clips.length ? '' : 'none';
+  S.clips.forEach((c, i) => {
+    const a = assets[c.asset], r = document.createElement('div');
+    r.className = 'ordRow' + (sel && sel.kind === 'clip' && sel.id === c.id ? ' on' : ''); r.dataset.id = c.id;
+    r.innerHTML = `<span class="grip" title="Drag to reorder">⋮⋮</span><span class="num">${i + 1}</span>`;
+    r.appendChild(thumbCopy(a));
+    const t = document.createElement('div'); t.className = 'ot';
+    t.innerHTML = `<div class="nm"></div><div class="meta">${fmt(c._s).slice(0, 5)} · ${clipLen(c).toFixed(1)}s${c.freeze ? ' · freeze' : ''}${c.mute ? ' · muted' : ''}</div>`;
+    t.querySelector('.nm').textContent = (c.freeze ? '❄ ' : '') + itemName(c);
+    r.appendChild(t);
+    const b = document.createElement('button'); b.className = 'small dots'; b.textContent = '⋯'; b.title = 'Move, rename, duplicate, delete…';
+    b.onclick = e => { e.stopPropagation(); clipMenu(c, b); };
+    r.appendChild(b);
+    r.onclick = () => { stop(); sel = { kind: 'clip', id: c.id }; multi = []; seek(c._s + .001); renderTimeline(); renderInspector(); autoscroll(); };
+    r.querySelector('.grip').onpointerdown = e => startOrdDrag(e, r);
+    box.appendChild(r);
+  });
+}
+function startOrdDrag(e, row) {
+  e.preventDefault(); e.stopPropagation();
+  const box = $('#order'), y0 = e.clientY; ordDrag = { row, moved: false };
+  row.classList.add('dragging');
+  const mv = ev => {
+    const dy = ev.clientY - y0; if (Math.abs(dy) > 3) ordDrag.moved = true;
+    row.style.transform = `translateY(${dy}px)`;
+    // swap with neighbours as the row passes their middle
+    const rows = [...box.children], i = rows.indexOf(row), rr = row.getBoundingClientRect(), mid = rr.top + rr.height / 2;
+    const prev = rows[i - 1], next = rows[i + 1];
+    if (prev && mid < prev.getBoundingClientRect().top + prev.offsetHeight / 2) { const h = prev.offsetHeight + 4; box.insertBefore(row, prev); ordDrag.shift = (ordDrag.shift || 0) - h; }
+    else if (next && mid > next.getBoundingClientRect().top + next.offsetHeight / 2) { const h = next.offsetHeight + 4; box.insertBefore(next, row); ordDrag.shift = (ordDrag.shift || 0) + h; }
+    row.style.transform = `translateY(${dy - (ordDrag.shift || 0)}px)`;
+  };
+  const up = () => {
+    removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
+    row.classList.remove('dragging'); row.style.transform = '';
+    const ids = [...box.children].map(r => r.dataset.id), before = S.clips.map(c => c.id).join();
+    ordDrag = null;
+    if (ids.join() !== before) { snap(true); S.clips = ids.map(id => S.clips.find(c => c.id === id)).filter(Boolean); renderAll(); save(); status('Clips reordered (Undo puts them back).'); }
+    else renderOrder();
+  };
+  addEventListener('pointermove', mv); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+}
+const _rtOrder = renderTimeline;
+renderTimeline = function () { _rtOrder(); renderOrder(); };
+renderOrder();
