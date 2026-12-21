@@ -245,6 +245,19 @@ body.theater #pullBar{display:none}
 .ordRow .ot{min-width:0;flex:1}.ordRow .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600;font-size:12px}.ordRow .meta{color:var(--dim);font-size:11px;white-space:nowrap}
 button.dots{flex:none;font-size:16px;line-height:1;padding:4px 9px;margin-left:auto}
 @media (pointer:coarse){.ordRow .grip{padding:10px 6px;font-size:18px}button.dots{padding:8px 12px}}
+
+#bCloud.on{border-color:#fff}
+#cloudBg{position:fixed;inset:0;z-index:150;background:rgba(0,0,0,.7);display:none;align-items:center;justify-content:center;padding:16px}
+#cloudBg.on{display:flex}
+#cloudBox{position:relative;background:#0d0d0d;border:1px solid #444;border-radius:14px;padding:20px;width:min(440px,100%);max-height:calc(100dvh - 32px);overflow:auto;box-shadow:0 20px 60px #000}
+#cloudBox h2{margin:0 0 6px;font-size:18px}#cloudBox h3{margin:16px 0 6px}
+#cloudBox label{display:block;margin:10px 0;color:var(--dim);font-size:12px}#cloudBox label input:not([type=checkbox]){display:block;width:100%;margin-top:4px;padding:10px;font-size:16px;box-sizing:border-box}
+#cloudBox label.chk{color:var(--text);font-size:13px}
+#cloudBox .row{display:flex;gap:8px;flex-wrap:wrap}#cloudBox .row button{padding:10px 14px}
+#cloudBox .cx{position:absolute;top:10px;right:10px}
+#cloudBox a{color:#fff}
+.clp{display:flex;align-items:center;gap:8px;padding:8px;border:1px solid var(--line);border-radius:8px;margin-top:6px;background:var(--panel2)}
+.clp.on{border-color:#fff}.clpt{flex:1;min-width:0}.clpt b{display:block;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.clpt span{font-size:11px}
 </style>
 </head>
 <body>
@@ -355,15 +368,16 @@ button.dots{flex:none;font-size:16px;line-height:1;padding:4px 9px;margin-left:a
 </div></div>
 <div id="busy"><div id="busyText">Working…</div></div>
 
-<script src="app.js?v=21"></script>
-<script src="commands.js?v=21"></script>
-<script src="layers.js?v=21"></script>
-<script src="sfx.js?v=21"></script>
-<script src="grade.js?v=21"></script>
-<script src="extras.js?v=21"></script>
-<script src="more.js?v=21"></script>
-<script src="view.js?v=21"></script>
-<script src="media.js?v=21"></script>
+<script src="app.js?v=22"></script>
+<script src="commands.js?v=22"></script>
+<script src="layers.js?v=22"></script>
+<script src="sfx.js?v=22"></script>
+<script src="grade.js?v=22"></script>
+<script src="extras.js?v=22"></script>
+<script src="more.js?v=22"></script>
+<script src="view.js?v=22"></script>
+<script src="media.js?v=22"></script>
+<script src="cloud.js?v=22"></script>
 <script>
   // phone layout tabs
   document.getElementById('app').appendChild(document.getElementById('mtabs'));

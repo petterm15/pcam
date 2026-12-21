@@ -1,6 +1,6 @@
 // PCAM offline support: app files + fonts + AI libraries/models are cached after first use.
-const APP = 'pcam-app-v21', LIBS = 'clipdraft-libs-v1';
-const SHELL = ['./', './index.html', './app.js', './commands.js', './sfx.js', './layers.js', './grade.js', './extras.js', './more.js', './view.js', './media.js', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
+const APP = 'pcam-app-v22', LIBS = 'clipdraft-libs-v1';
+const SHELL = ['./', './index.html', './app.js', './commands.js', './sfx.js', './layers.js', './grade.js', './extras.js', './more.js', './view.js', './media.js', './cloud.js', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
 const LIB_HOSTS = ['cdn.jsdelivr.net', 'fonts.googleapis.com', 'fonts.gstatic.com', 'storage.googleapis.com', 'huggingface.co', 'cdn-lfs.huggingface.co', 'cas-bridge.xethub.hf.co'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(APP).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== APP && k !== LIBS).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
