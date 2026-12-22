@@ -75,6 +75,7 @@ const HELP = [
   ['Editing', [
     ['How do I delete a text or overlay?', `Right-click it on the preview (hold your finger on it on a phone) → <b>🗑 Remove</b>. Undo brings it back.`],
     ['The preview is too small when the timeline is showing', `Pull the bar under the preview all the way down: the edited draft fills the screen and the timeline moves underneath. Scroll down (or tap <b>▾ Timeline</b>, bottom right) to edit, <b>▴ Preview</b> to go back up. Drag the bar up to return to the normal layout. Tapping the bar opens the full-screen viewer.`],
+    ['How do I copy edits from one clip to another (like Photos)?', `Select the clip you like → <b>📋 Copy edits</b> (Edit panel, its ⋯ menu, or right-click / hold on it in the timeline; ${/Mac/.test(navigator.platform) ? '⌘' : 'Ctrl'}+Shift+C). A bar appears over the timeline: tap clips one by one to paste, or <b>Paste to all clips</b>. <b>Choose edits…</b> picks what comes over (look & colour, framing, effects, transitions, sound, speed, keyframes). Undo works after every paste; <b>✕ Done</b> when finished.`],
     ['The raw clip is in the way', `Swipe it left to hide it; tap or swipe right on <b>▸ Raw</b> at the edge to bring it back.`],
     ['I made a mistake', `<b>↶ Undo</b> (top bar) or ${/Mac/.test(navigator.platform) ? '⌘' : 'Ctrl'}+Z. Your project saves itself as you go.`],
     ['Where is everything explained?', `<b>📖 Guide</b> walks through every feature, with search.`],

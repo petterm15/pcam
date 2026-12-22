@@ -50,5 +50,6 @@ Your clips never leave your device. After the first visit it works offline.
 - **Hide the raw clip:** swipe the Raw clip panel to the left to get it out of the way; tap or swipe right on ▸ Raw at the edge to bring it back.
 - **📖 Guide:** a built-in instruction manual (next to Sign in, top left) with sections for every feature and a search box.
 - **Big preview:** pull the bar under the preview all the way down and the edited draft fills the screen with the timeline underneath. Scroll down (or tap ▾ Timeline) to edit, drag the bar back up for the normal layout. Tap the bar for full screen.
+- **Copy & paste edits (like Photos):** 📋 Copy edits on a clip, then tap clips one by one to paste, or Paste to all clips. Choose which edits come over (look & colour, framing, effects, transitions, sound, speed, keyframes). Ctrl/⌘+Shift+C / V.
 - **❓ Help:** quick answers (picture quality, importing, exporting, editing) with a search box, next to 📖 Guide.
 - **Same quality in every format:** export Resolution **Auto** (the default) picks 1080p, 1440p or 4K per project, so 9:16, 16:9, 1:1 and 4:5 all keep every clip's full detail. Select a clip to see how sharp it will be under Frame fill, with one-tap fixes when a format crops it too much.

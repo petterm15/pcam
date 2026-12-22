@@ -57,6 +57,14 @@ h3:first-child{margin-top:0}
 #timeline{background:var(--panel);border-top:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
 #tlbar{display:flex;gap:6px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--line)}
 #tlbar .sp{flex:1}
+#editsBar{display:none;gap:6px;align-items:center;padding:5px 10px;border-bottom:1px solid var(--line);background:#141414;overflow-x:auto;scrollbar-width:none}#editsBar>*{flex:none}#editsBar .eb{font-size:12px;white-space:nowrap}#editsBar .eb .hint{margin-left:4px}#editsBar button.on{background:#fff;color:#000}
+body.tapPaste #tlscroll .blk.clip{cursor:copy;outline:1px dashed #fff8;outline-offset:-2px}
+.blk.clip.pasted{animation:pasted .6s}@keyframes pasted{0%{box-shadow:0 0 0 3px #fff}100%{box-shadow:0 0 0 0 #fff0}}
+.epick{display:flex;flex-direction:column;gap:6px;padding:8px 10px;min-width:240px}.epick label{display:flex;gap:8px;align-items:center;font-size:13px;cursor:pointer}.epick button{align-self:flex-end}
+button.epaste{flex:none;padding:3px 8px;font-size:11px;margin-left:auto}button.epaste+button.dots{margin-left:4px}
+.ordRow .meta{overflow:hidden;text-overflow:ellipsis}.ordRow:has(.epaste) .num{display:none}
+@media (max-width:820px){#editsBar .eb .hint{display:none}#editsBar{padding:5px 8px}}
+
 #tlscroll{flex:1;overflow:auto;position:relative}
 #tlinner{position:relative;min-height:100%;margin-left:var(--tlg,96px)}
 #tlscroll{background:linear-gradient(90deg,var(--panel) var(--tlg,96px),transparent 0) local}
@@ -417,20 +425,21 @@ button.dots{flex:none;font-size:16px;line-height:1;padding:4px 9px;margin-left:a
 </div></div>
 <div id="busy"><div id="busyText">Working…</div></div>
 
-<script src="app.js?v=30"></script>
-<script src="commands.js?v=30"></script>
-<script src="layers.js?v=30"></script>
-<script src="sfx.js?v=30"></script>
-<script src="grade.js?v=30"></script>
-<script src="extras.js?v=30"></script>
-<script src="more.js?v=30"></script>
-<script src="view.js?v=30"></script>
-<script src="media.js?v=30"></script>
-<script src="cloud.js?v=30"></script>
-<script src="render.js?v=30"></script>
-<script src="pro.js?v=30"></script>
-<script src="ui.js?v=30"></script>
-<script src="help.js?v=30"></script>
+<script src="app.js?v=32"></script>
+<script src="commands.js?v=32"></script>
+<script src="layers.js?v=32"></script>
+<script src="sfx.js?v=32"></script>
+<script src="grade.js?v=32"></script>
+<script src="extras.js?v=32"></script>
+<script src="more.js?v=32"></script>
+<script src="view.js?v=32"></script>
+<script src="media.js?v=32"></script>
+<script src="cloud.js?v=32"></script>
+<script src="render.js?v=32"></script>
+<script src="pro.js?v=32"></script>
+<script src="ui.js?v=32"></script>
+<script src="help.js?v=32"></script>
+<script src="edits.js?v=32"></script>
 <script>
   // phone layout tabs
   document.getElementById('app').appendChild(document.getElementById('mtabs'));
