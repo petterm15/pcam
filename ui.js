@@ -138,6 +138,7 @@ const GUIDE = [
     </ul>`],
   ['Colour & effects', `
     <ul>
+      <li><b>☑ Select</b> (timeline bar, or Select next to “In your video”): tap clips to highlight several, or <b>Select all</b> (Ctrl/⌘+A), then <b>🗑 Delete</b>. <b>☑ Select files</b> above your imported clips does the same for files.</li>
       <li><b>📋 Copy edits / Paste edits</b> (like Photos): copy a clip's look, colour, framing and effects, then tap other clips to paste, or Paste to all clips. <b>Choose edits…</b> picks which parts.</li>
       <li><b>Looks</b> (B&W, Warm film, Tokyo night…), exposure, contrast, saturation, temperature, tint, fade.</li>
       <li><b>Colour wheels</b>, curves, LUTs (import your own .cube), and scopes (histogram, waveform, parade, vectorscope).</li>

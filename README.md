@@ -9,7 +9,7 @@ A video editor that runs entirely in your browser, with a black-and-white interf
 - **Editing:** split, trim (Q/W), freeze frame, speed 0.1–8x, cut silences, ripple delete of a time range, copy and paste of clips and attributes, magnetic snapping.
 - **Layers:** unlimited stacked tracks for overlays and picture-in-picture (video or image), logos, shapes, stickers, a progress bar, and blur, pixelate or black boxes (including automatic face blur). Each layer has green screen, background removal, masks, blend modes, borders, shadows and in/out animations.
 - **Keyframes:** the ◆ next to any slider animates it over time, for clips, text and layers.
-- **Timeline:** ripple editing, markers, multi-select, group move, roll edit (Alt+drag), and hide, mute or lock per track. Speed ramps (montage, hero, bullet time…) and reverse.
+- **Timeline:** ripple editing, markers, multi-select (☑ Select: tap clips or Select all, then delete them together), group move, roll edit (Alt+drag), and hide, mute or lock per track. Speed ramps (montage, hero, bullet time…) and reverse.
 - **Colour:** looks, exposure, contrast, saturation, temperature, tint, hue and fade. Colour wheels (shadows, midtones, highlights), RGB curves, built-in LUTs and .cube LUT import. Scopes: histogram, waveform, RGB parade, vectorscope.
 - **Audio effects:** EQ, noise reduction, voice enhance, and voice changer (robot, phone, radio, megaphone, echo, hall, underwater…).
 - **Beat sync:** detect the beats in your music, snap cuts to the beat, and add a zoom pulse or flash on each beat.
