@@ -166,45 +166,72 @@ addEventListener('keydown', e => {
   else if (theaterOn && e.key === 'Escape') { e.stopImmediatePropagation(); setTheater(false); }
 }, true);
 
-/* ================= pull-down bar: drag to grow the preview, pull all the way to go full screen ================= */
-$('#views').insertAdjacentHTML('afterend', '<div id="pullBar" title="Drag down for a bigger preview — pull all the way (or tap) for full screen"><i></i><span>pull down for full screen</span></div>');
+/* ================= pull-down bar: drag to grow the preview, pull all the way for a big preview (timeline below), tap for full screen ================= */
+$('#views').insertAdjacentHTML('afterend', '<div id="pullBar" title="Drag down for a bigger preview — pull all the way for a big preview with the timeline below; tap for full screen"><i></i><span>pull down for full screen</span></div>');
 const mobileL = () => matchMedia('(max-width: 820px)').matches;
 (() => {
   const st = localStorage.getItem('pcam.pull');
   if (st) { const v = JSON.parse(st); if (v.tlh) document.documentElement.style.setProperty('--tlh', v.tlh + 'px'); if (v.pvH) document.documentElement.style.setProperty('--pvH', v.pvH + 'px'); }
 })();
+/* big preview: the edited draft fills the screen and the timeline sits underneath — scroll (or ▾ Timeline) to reach it */
+let bigPv = false;
+const pullLabel = () => mobileL() ? (bigPv ? 'drag up to shrink · tap: full screen' : 'pull down for a big preview') : bigPv ? 'drag up to shrink · tap for full screen · scroll down for the timeline' : 'pull down for a big preview · tap for full screen';
+function bigFitH() { // phone: preview height that fills the screen above the play controls
+  const hd = $('header').offsetHeight, rest = $('#pullBar').offsetHeight + $('#transport').offsetHeight;
+  return Math.max(200, Math.round(innerHeight - hd - rest - 2));
+}
+function setBig(on, quiet) {
+  bigPv = !!on; document.body.classList.toggle('bigPv', bigPv); document.documentElement.classList.toggle('bigPv', bigPv);
+  const root = document.documentElement;
+  if (bigPv && mobileL()) root.style.setProperty('--pvH', bigFitH() + 'px');
+  $('#pullBar span').textContent = pullLabel();
+  const v = JSON.parse(localStorage.getItem('pcam.pull') || '{}'); v.big = bigPv; localStorage.setItem('pcam.pull', JSON.stringify(v));
+  if (!bigPv) scrollTo({ top: 0 });
+  requestAnimationFrame(() => { fitPreview(); renderTimeline(); tlJumpUpd(); });
+  if (!quiet) status(bigPv ? 'Big preview — scroll down (or tap ▾ Timeline) for the timeline. Drag the bar up to shrink it.' : 'Normal layout.');
+}
+document.body.insertAdjacentHTML('beforeend', '<button id="tlJump" title="Jump to the timeline">▾ Timeline</button>');
+const tlVisible = () => { const r = $('#timeline').getBoundingClientRect(); return r.top < innerHeight - 60; };
+function tlJumpUpd() { const b = $('#tlJump'); if (!bigPv || theaterOn) { b.style.display = 'none'; return; } b.style.display = ''; b.textContent = tlVisible() ? '▴ Preview' : '▾ Timeline'; }
+$('#tlJump').onclick = () => { if (tlVisible()) scrollTo({ top: 0, behavior: 'smooth' }); else { const r = $('#timeline').getBoundingClientRect(); scrollTo({ top: scrollY + r.bottom - innerHeight, behavior: 'smooth' }); } };
+addEventListener('scroll', tlJumpUpd, { passive: true });
+addEventListener('resize', () => { if (bigPv && mobileL()) document.documentElement.style.setProperty('--pvH', bigFitH() + 'px'); tlJumpUpd(); });
+$('#pullBar span').textContent = pullLabel();
 $('#pullBar').addEventListener('pointerdown', e => {
   e.preventDefault(); const bar = $('#pullBar'), lab = bar.querySelector('span'), y0 = e.clientY, root = document.documentElement;
   const mob = mobileL(), tl0 = $('#timeline').offsetHeight, st0 = $('#views').offsetHeight, top0 = $('#views').getBoundingClientRect().top;
+  const wasBig = bigPv;
   let moved = false, armed = false, val = null;
   bar.setPointerCapture(e.pointerId); bar.classList.add('drag');
   const mv = ev => {
     const dy = ev.clientY - y0; if (Math.abs(dy) > 6) moved = true; if (!moved) return;
+    if (wasBig) { armed = dy < -30; lab.textContent = armed ? 'release to shrink the preview' : pullLabel(); bar.classList.toggle('armed', armed); return; }
     if (mob) {
-      // grow the preview; past the bottom of the screen = full screen
-      const max = innerHeight - Math.max(0, top0) - 40; val = Math.round(clamp(st0 + dy, 160, max)); armed = st0 + dy > max + 30 || ev.clientY > innerHeight - 50;
+      const max = innerHeight - Math.max(0, top0) - 40; val = Math.round(clamp(st0 + dy, 160, max)); armed = st0 + dy > max - 10 || ev.clientY > innerHeight - 50;
       root.style.setProperty('--pvH', val + 'px');
     } else {
-      const min = 70; val = Math.round(clamp(tl0 - dy, min, innerHeight * .6)); armed = tl0 - dy < min - 40;
+      const min = 70; val = Math.round(clamp(tl0 - dy, min, innerHeight * .6)); armed = tl0 - dy < min + 10;
       root.style.setProperty('--tlh', val + 'px');
     }
-    bar.classList.toggle('armed', armed); lab.textContent = armed ? 'release for full screen' : 'pull down for full screen';
+    bar.classList.toggle('armed', armed); lab.textContent = armed ? 'release for a big preview (timeline below)' : pullLabel();
     fitPreview();
   };
   const up = () => {
     bar.removeEventListener('pointermove', mv); bar.removeEventListener('pointerup', up); bar.removeEventListener('pointercancel', up);
-    bar.classList.remove('drag', 'armed'); lab.textContent = 'pull down for full screen';
-    if (!moved || armed) {
-      if (armed) { root.style.setProperty(mob ? '--pvH' : '--tlh', (mob ? st0 : tl0) + 'px'); } // spring back underneath
-      setTheater(true);
-    } else if (val != null) {
-      const v = JSON.parse(localStorage.getItem('pcam.pull') || '{}'); v[mob ? 'pvH' : 'tlh'] = val; localStorage.setItem('pcam.pull', JSON.stringify(v));
-    }
+    bar.classList.remove('drag', 'armed');
+    const v = JSON.parse(localStorage.getItem('pcam.pull') || '{}');
+    if (!moved) setTheater(true);
+    else if (wasBig) { if (armed) { if (mob) root.style.setProperty('--pvH', (v.pvH || Math.round(innerHeight * .48)) + 'px'); setBig(false); } }
+    else if (armed) { root.style.setProperty(mob ? '--pvH' : '--tlh', (mob ? (v.pvH || st0) : (v.tlh || tl0)) + 'px'); setBig(true); } // the timeline keeps its size, underneath
+    else if (val != null) { v[mob ? 'pvH' : 'tlh'] = val; localStorage.setItem('pcam.pull', JSON.stringify(v)); }
+    lab.textContent = pullLabel();
     requestAnimationFrame(() => { fitPreview(); renderTimeline(); });
   };
   bar.addEventListener('pointermove', mv); bar.addEventListener('pointerup', up); bar.addEventListener('pointercancel', up);
 });
-$('#pullBar').addEventListener('dblclick', () => { const r = document.documentElement.style; r.removeProperty('--tlh'); r.removeProperty('--pvH'); localStorage.removeItem('pcam.pull'); fitPreview(); renderTimeline(); });
+$('#pullBar').addEventListener('dblclick', () => { const r = document.documentElement.style; r.removeProperty('--tlh'); r.removeProperty('--pvH'); localStorage.removeItem('pcam.pull'); if (bigPv) setBig(false, true); fitPreview(); renderTimeline(); });
+if (JSON.parse(localStorage.getItem('pcam.pull') || '{}').big) setBig(true, true); else tlJumpUpd();
+CMDS.unshift([/^(big|bigger|large) preview$/, () => { setBig(true, true); return 'Big preview on — scroll down for the timeline.'; }], [/^(normal|small|smaller) (preview|layout)$/, () => { setBig(false, true); return 'Normal layout.'; }]);
 // in the full-screen viewer, swipe down to go back
 let thSw = null;
 $('#theater').addEventListener('touchstart', e => { thSw = e.touches.length === 1 && e.target.closest('#thStage') ? { y: e.touches[0].clientY, x: e.touches[0].clientX } : null; }, { passive: true });

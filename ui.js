@@ -106,7 +106,7 @@ const GUIDE = [
       <li><b>Top bar</b>: ☁ Sign in, 📖 Guide, Import, format (9:16, 16:9…), preview quality, undo/redo, ◧ Clips and Edit ◨ (show/hide the side panels), ⛶ Full screen, Export.</li>
       <li><b>Preview</b>: <b>Raw clip</b> (the untouched footage) beside <b>Edited draft</b> (what you'll export). Swipe the raw clip to the left to hide it; tap or swipe right on <b>▸ Raw</b> to bring it back.</li>
       <li><b>Zoom slider</b> next to the preview zooms up to 800% (or pinch). Drag an empty spot to move around.</li>
-      <li><b>Pull-down bar</b> under the preview: drag for a bigger preview, pull all the way (or ⛶ Watch, V) for a full-screen viewer.</li>
+      <li><b>Pull-down bar</b> under the preview: drag for a bigger preview; pull it all the way down for a <b>big preview</b> that fills the screen, then scroll down (or tap <b>▾ Timeline</b>) for the timeline. Drag the bar back up to shrink it. Tap the bar (or ⛶ Watch, V) for a full-screen viewer.</li>
       <li><b>Command box</b>: type what you want in plain English (see “Typing commands”).</li>
       <li><b>Timeline</b>: layers (L1, L2…) on top, then VIDEO, TEXT and AUDIO lanes. The white line is the playhead.</li>
     </ul>`],

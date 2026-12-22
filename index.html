@@ -242,6 +242,12 @@ body.fs.fsPanel #fsPanel,body.fs.fsClips #fsClips,body.fs.fsCmd #fsCmd{backgroun
 #pullBar i{display:block;width:44px;height:5px;border-radius:3px;background:#666}
 #pullBar:hover i,#pullBar.drag i{background:#fff}#pullBar.drag{color:#fff}
 #pullBar.armed{background:#fff;color:#000}#pullBar.armed i{background:#000}
+html.bigPv{overflow-y:auto;height:auto}html.bigPv body{overflow:visible;height:auto}
+body.bigPv:not(.fs) header{position:sticky;top:0;z-index:25}
+@media (min-width:821px){body.bigPv:not(.fs) #app{height:auto;grid-template-rows:46px calc(100vh - 46px) max(230px,var(--tlh,230px))}}
+#tlJump{display:none;position:fixed;right:14px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:40;border-radius:20px;padding:8px 14px;background:#fff;color:#000;border:0;font-weight:700;box-shadow:0 4px 20px #000}
+body.bigPv:not(.fs):not(.theater) #tlJump{display:block}
+@media (max-width:820px){body.bigPv:not(.fs) #timeline{height:max(150px,42vh);height:max(150px,42dvh)}#tlJump{padding:6px 12px;font-size:13px}#pullBar span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
 body.theater #pullBar{display:none}
 #theater{display:none;position:fixed;inset:0;z-index:100;background:#000;flex-direction:column;touch-action:none}
 #theater.on{display:flex}
@@ -411,20 +417,20 @@ button.dots{flex:none;font-size:16px;line-height:1;padding:4px 9px;margin-left:a
 </div></div>
 <div id="busy"><div id="busyText">Working…</div></div>
 
-<script src="app.js?v=29"></script>
-<script src="commands.js?v=29"></script>
-<script src="layers.js?v=29"></script>
-<script src="sfx.js?v=29"></script>
-<script src="grade.js?v=29"></script>
-<script src="extras.js?v=29"></script>
-<script src="more.js?v=29"></script>
-<script src="view.js?v=29"></script>
-<script src="media.js?v=29"></script>
-<script src="cloud.js?v=29"></script>
-<script src="render.js?v=29"></script>
-<script src="pro.js?v=29"></script>
-<script src="ui.js?v=29"></script>
-<script src="help.js?v=29"></script>
+<script src="app.js?v=30"></script>
+<script src="commands.js?v=30"></script>
+<script src="layers.js?v=30"></script>
+<script src="sfx.js?v=30"></script>
+<script src="grade.js?v=30"></script>
+<script src="extras.js?v=30"></script>
+<script src="more.js?v=30"></script>
+<script src="view.js?v=30"></script>
+<script src="media.js?v=30"></script>
+<script src="cloud.js?v=30"></script>
+<script src="render.js?v=30"></script>
+<script src="pro.js?v=30"></script>
+<script src="ui.js?v=30"></script>
+<script src="help.js?v=30"></script>
 <script>
   // phone layout tabs
   document.getElementById('app').appendChild(document.getElementById('mtabs'));
