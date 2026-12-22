@@ -245,6 +245,7 @@ function coverDraw(ctx, src, sw, sh, w, h, c, progress, mode) {
   const L = c._local || 0, k = w / 1080;
   const rot = (((c.rotate || 0) % 360) + 360) % 360, quarter = Math.round(rot / 90) % 2 === 1;
   const ew = quarter ? sh : sw, eh = quarter ? sw : sh;
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
   let z = (c.zoom || 1);
   if (c.zoomEnd != null && c.zoomEnd !== '' && +c.zoomEnd !== z) z = z + (+c.zoomEnd - z) * ease(clamp(progress, 0, 1));
   if (c.kenburns) z *= 1 + .1 * progress;
@@ -911,7 +912,8 @@ function applyFromClaude(txt) {
 
 /* ---------------- copy / paste, project files ---------------- */
 let clipAttrs = null, clipboardItem = null;
-const exportRes = () => localStorage.getItem('pcam.res') || '1080';
+const exportPick = () => localStorage.getItem('pcam.res') || 'auto';
+const exportRes = () => { const r = exportPick(); return r === 'auto' ? (typeof autoRes === 'function' ? autoRes() : '1080') : r; };
 const exportFps = () => localStorage.getItem('pcam.fps') || '30';
 function pasteAttrs() {
   const o = sel && sel.kind === 'clip' && findSel(); if (!o || !clipAttrs) return status('Copy attributes from a clip first, then select another clip.');
@@ -1166,7 +1168,7 @@ function renderInspector() {
       ${field('Vignette', rng('fx.vignette', 0, .9, .05, S.fx.vignette))}
       ${field('Cinema bars', rng('fx.letterbox', 0, 1, .05, S.fx.letterbox))}
       <h3>Export</h3>
-      ${field('Resolution', `<select id="exRes">${[['1080', '1080p (full HD)'], ['720', '720p (smaller file)'], ['1440', '1440p (2K)'], ['2160', '2160p (4K)']].map(([v, l]) => `<option value="${v}" ${exportRes() === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}
+      ${field('Resolution', `<select id="exRes">${[['auto', `Auto — match my clips (${exportPick() === 'auto' ? exportRes() : typeof autoRes === 'function' ? autoRes() : '1080'}p)`], ['1080', '1080p (full HD)'], ['720', '720p (smaller file)'], ['1440', '1440p (2K)'], ['2160', '2160p (4K)']].map(([v, l]) => `<option value="${v}" ${exportPick() === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}
       ${field('Frame rate', `<select id="exFps">${['24', '30', '60'].map(v => `<option ${exportFps() === v ? 'selected' : ''}>${v}</option>`).join('')}</select>`)}
       <div class="row"><button class="small" id="bSaveP">Save project file</button><button class="small" id="bOpenP">Open project file</button></div>
       <h3>Silence cutter</h3>

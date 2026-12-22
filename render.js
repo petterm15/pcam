@@ -307,6 +307,7 @@ async function swapEl(a, url) {
   const wasPlaying = playing; if (wasPlaying) stop();
   if (old) { old.pause(); try { a.gain && a.gain.disconnect(); } catch (e) { } }
   a.node = a.gain = a.chain = null;
+  if (!a.srcW && !a.proxyUrl) { a.srcW = a.w; a.srcH = a.h; } // remember the original's size (the light copy is smaller)
   a.el = v; a.w = v.videoWidth; a.h = v.videoHeight; a.url = url; v.currentTime = t;
   if (audioCtx) ensureAudio(a);
   activeClip = null; if (wasPlaying) play(); else draw();

@@ -170,6 +170,12 @@ body.toolSlip #trV .blk.clip{cursor:ew-resize}body.toolSlide #trV .blk.clip{curs
 #rawTab{position:absolute;left:0;top:50%;margin-top:-22px;height:44px;padding:0 10px 0 8px;border-radius:0 10px 10px 0;border:1px solid var(--line);border-left:0;background:#111;font-size:12px;display:none;z-index:4;touch-action:none}
 #rawTab.on{display:block}
 body.fs #rawTab{display:none!important}
+#helpBg{position:fixed;inset:0;z-index:160;background:rgba(0,0,0,.75);display:none;align-items:center;justify-content:center;padding:14px}
+#helpBox{background:#0b0b0b;border:1px solid #444;border-radius:14px;width:min(680px,100%);height:min(640px,calc(100dvh - 28px));display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 60px #000}
+#hList{overflow:auto;padding:4px 16px 20px;line-height:1.5;font-size:14px}#hList h3{margin:16px 0 6px}
+#hList details{border:1px solid var(--line);border-radius:9px;margin:6px 0;background:#111}#hList summary{cursor:pointer;padding:10px 12px;font-weight:600;list-style:none}#hList summary::before{content:'＋ ';color:var(--dim)}#hList details[open] summary::before{content:'－ '}
+#hList details>div{padding:0 12px 12px;color:#ddd}
+.qHint{font-size:12px;line-height:1.45;border:1px solid #6a5a1a;background:#1a1606;color:#f0e2a8;border-radius:8px;padding:8px 10px;margin:4px 0 8px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}.qHint.ok{border-color:#2d4a2d;background:#0c160c;color:#bfe3bf}.qHint button{font-size:12px}
 #guideBg{position:fixed;inset:0;z-index:160;background:rgba(0,0,0,.75);display:none;align-items:center;justify-content:center;padding:14px}
 #guideBox{background:#0b0b0b;border:1px solid #444;border-radius:14px;width:min(880px,100%);height:min(640px,calc(100dvh - 28px));display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 60px #000}
 .gHead{display:flex;gap:10px;align-items:center;padding:12px 14px;border-bottom:1px solid var(--line)}.gHead b{white-space:nowrap}.gHead input{flex:1;min-width:0}
@@ -405,19 +411,20 @@ button.dots{flex:none;font-size:16px;line-height:1;padding:4px 9px;margin-left:a
 </div></div>
 <div id="busy"><div id="busyText">Working…</div></div>
 
-<script src="app.js?v=28"></script>
-<script src="commands.js?v=28"></script>
-<script src="layers.js?v=28"></script>
-<script src="sfx.js?v=28"></script>
-<script src="grade.js?v=28"></script>
-<script src="extras.js?v=28"></script>
-<script src="more.js?v=28"></script>
-<script src="view.js?v=28"></script>
-<script src="media.js?v=28"></script>
-<script src="cloud.js?v=28"></script>
-<script src="render.js?v=28"></script>
-<script src="pro.js?v=28"></script>
-<script src="ui.js?v=28"></script>
+<script src="app.js?v=29"></script>
+<script src="commands.js?v=29"></script>
+<script src="layers.js?v=29"></script>
+<script src="sfx.js?v=29"></script>
+<script src="grade.js?v=29"></script>
+<script src="extras.js?v=29"></script>
+<script src="more.js?v=29"></script>
+<script src="view.js?v=29"></script>
+<script src="media.js?v=29"></script>
+<script src="cloud.js?v=29"></script>
+<script src="render.js?v=29"></script>
+<script src="pro.js?v=29"></script>
+<script src="ui.js?v=29"></script>
+<script src="help.js?v=29"></script>
 <script>
   // phone layout tabs
   document.getElementById('app').appendChild(document.getElementById('mtabs'));

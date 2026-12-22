@@ -49,3 +49,5 @@ Your clips never leave your device. After the first visit it works offline.
 - **Remove overlays fast:** right-click any text, overlay, sticker or shape on the preview (on a phone, hold your finger on it) → 🗑 Remove. Undo brings it back. The same menu has Duplicate, Trim to here, Bring to front / Send to back and Track motion.
 - **Hide the raw clip:** swipe the Raw clip panel to the left to get it out of the way; tap or swipe right on ▸ Raw at the edge to bring it back.
 - **📖 Guide:** a built-in instruction manual (next to Sign in, top left) with sections for every feature and a search box.
+- **❓ Help:** quick answers (picture quality, importing, exporting, editing) with a search box, next to 📖 Guide.
+- **Same quality in every format:** export Resolution **Auto** (the default) picks 1080p, 1440p or 4K per project, so 9:16, 16:9, 1:1 and 4:5 all keep every clip's full detail. Select a clip to see how sharp it will be under Frame fill, with one-tap fixes when a format crops it too much.
