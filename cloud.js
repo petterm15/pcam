@@ -1,23 +1,24 @@
-/* PCAM cloud — sign in, projects that follow you between iPhone and computer, and clips in the cloud (Supabase). */
+/* PCAM cloud — sign in with Google; projects and clips are saved to each person's OWN Google Drive
+   (a “PCAM” folder), so they follow you between iPhone and computer. No server of our own. */
 'use strict';
 
-// Filled in once the Supabase project exists (both values are safe to publish: access is controlled by row-level security).
-const SB_URL_DEFAULT = '';
-const SB_KEY_DEFAULT = '';
+// The Google Cloud “OAuth client ID” for PCAM (a public value; it only says which app is asking).
+const GOOGLE_CLIENT_ID_DEFAULT = '';
+const GD_SCOPE = 'https://www.googleapis.com/auth/drive.file';   // only files PCAM itself creates — PCAM can't see anything else in your Drive
+const GAPI = 'https://www.googleapis.com';
 
 const CL = {
-  url: () => (localStorage.getItem('pcam.sbUrl') || SB_URL_DEFAULT).trim().replace(/\/+$/, ''),
-  key: () => (localStorage.getItem('pcam.sbKey') || SB_KEY_DEFAULT).trim(),
-  sess: (() => { try { return JSON.parse(localStorage.getItem('pcam.sbSess') || 'null'); } catch (e) { return null; } })(),
+  cid: () => (localStorage.getItem('pcam.gClientId') || GOOGLE_CLIENT_ID_DEFAULT).trim(),
+  acct: (() => { try { return JSON.parse(localStorage.getItem('pcam.gAcct') || 'null'); } catch (e) { return null; } })(),   // {email, name, folder}
+  tok: (() => { try { return JSON.parse(localStorage.getItem('pcam.gTok') || 'null'); } catch (e) { return null; } })(), // {t, exp}
 };
-const cloudReady = () => !!(CL.url() && CL.key());
-const signedIn = () => cloudReady() && !!(CL.sess && CL.sess.refresh);
+const cloudReady = () => !!CL.cid();
+const signedIn = () => cloudReady() && !!(CL.acct && CL.acct.email);
+const hasToken = () => !!(CL.tok && CL.tok.t && CL.tok.exp - 60 > Date.now() / 1000);
 const cloudMediaOn = () => localStorage.getItem('pcam.cloudMedia') !== '0';
-const cloudLimit = () => (+localStorage.getItem('pcam.cloudLimitMB') || 50) * 1e6;      // Supabase free plan: 50 MB per file
-// keep it free for a group of friends: the free plan has 1 GB of storage in total
-const ORIGINAL_MAX = () => Math.min(cloudLimit(), (+localStorage.getItem('pcam.originalMaxMB') || 15) * 1e6); // small clips go up as they are
-const SHARE_MB = () => +localStorage.getItem('pcam.shareMB') || 200;                                         // cloud space per person
-const COPY_EDGE = 960, COPY_VBPS = 1_200_000, COPY_ABPS = 96000;                                             // 540p cloud copies ≈ 10 MB/min
+const fullQualityUp = () => localStorage.getItem('pcam.fullUp') !== '0';                                     // upload originals, not 540p copies
+const ORIGINAL_MAX = () => (fullQualityUp() ? 4000 : 15) * 1e6;                                                // Drive takes files up to 5 TB; 4 GB keeps phones happy
+const COPY_EDGE = 960, COPY_VBPS = 1_200_000, COPY_ABPS = 96000;                                               // 540p cloud copies ≈ 10 MB/min
 function deviceName() {
   const u = navigator.userAgent;
   const d = /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? 'iPad' : /Android/.test(u) ? 'Android' : /Mac/.test(u) ? 'Mac' : /Windows/.test(u) ? 'Windows PC' : 'computer';
@@ -26,68 +27,113 @@ function deviceName() {
 }
 const newId = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }));
 const ago = t => { const s = (Date.now() - t) / 1000; return s < 50 ? 'just now' : s < 3600 ? Math.round(s / 60) + ' min ago' : s < 86400 ? Math.round(s / 3600) + ' h ago' : new Date(t).toLocaleDateString(); };
+const fmtMB = b => b >= 1e9 ? (b / 1e9).toFixed(1) + ' GB' : Math.round(b / 1e6) + ' MB';
 
-/* ---------------- auth (Supabase GoTrue over plain fetch) ---------------- */
-function setSess(s) { CL.sess = s; if (s) localStorage.setItem('pcam.sbSess', JSON.stringify(s)); else localStorage.removeItem('pcam.sbSess'); cloudBtn(); }
-async function authCall(path, body) {
-  const r = await fetch(CL.url() + '/auth/v1/' + path, { method: 'POST', headers: { apikey: CL.key(), 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) { const e = new Error(j.msg || j.error_description || j.message || j.error || 'HTTP ' + r.status); e.status = r.status; throw e; }
-  return j;
+/* ---------------- sign in with Google (Google Identity Services, token model) ---------------- */
+function setAcct(a) { CL.acct = a; if (a) localStorage.setItem('pcam.gAcct', JSON.stringify(a)); else localStorage.removeItem('pcam.gAcct'); cloudBtn(); }
+function setTok(t) { CL.tok = t; if (t) localStorage.setItem('pcam.gTok', JSON.stringify(t)); else localStorage.removeItem('pcam.gTok'); }
+let gisP = null;
+function loadGIS() {
+  if (window.google && google.accounts && google.accounts.oauth2) return Promise.resolve();
+  return gisP || (gisP = new Promise((res, rej) => {
+    const s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client'; s.async = true;
+    s.onload = () => res(); s.onerror = () => { gisP = null; rej(new Error('could not reach Google — are you online?')); };
+    document.head.appendChild(s);
+  }));
 }
-function keepSession(j) { const u = j.user || {}, md = u.user_metadata || {}; setSess({ access: j.access_token, refresh: j.refresh_token, exp: Date.now() / 1000 + (+j.expires_in || 3600), email: u.email || md.email || md.full_name || md.name || '', uid: u.id }); }
-/* ---------- Google / Facebook: Supabase sends people to the provider and back here with the session in the address ---------- */
-const PROVIDERS = { google: 'Google', facebook: 'Facebook' };
-const FULL_MSG = 'PCAM is full right now — it’s limited to 5 people. Ask the person who invited you.';
-let providersOn = null;   // which buttons Supabase has switched on
-async function loadProviders() {
-  if (providersOn || !cloudReady()) return providersOn;
-  try { const r = await fetch(CL.url() + '/auth/v1/settings', { headers: { apikey: CL.key() } }); const j = await r.json(); providersOn = Object.keys(PROVIDERS).filter(p => j.external && j.external[p]); }
-  catch (e) { providersOn = Object.keys(PROVIDERS); }   // can't tell — show them all
-  return providersOn;
+// Must run from a tap: Google opens a small window (it closes by itself if you already said yes before)
+const gisOk = () => !!(window.google && google.accounts && google.accounts.oauth2);
+function getToken(interactive) {
+  if (!gisOk()) return loadGIS().then(() => reqToken(interactive));   // first time only; PCAM preloads it so a tap opens Google straight away
+  return reqToken(interactive);
 }
-function appHome() { return location.origin + location.pathname.replace(/[^/]*$/, ''); }
-function oauthGo(p) {
-  try { if (typeof save === 'function') save(); } catch (e) { }
-  localStorage.setItem('pcam.oauth', p);
-  location.href = `${CL.url()}/auth/v1/authorize?provider=${p}&redirect_to=${encodeURIComponent(appHome())}`;
+function reqToken(interactive) {
+  return new Promise((res, rej) => {
+    const tc = google.accounts.oauth2.initTokenClient({
+      client_id: CL.cid(), scope: GD_SCOPE,
+      callback: r => {
+        if (r.error) return rej(new Error(r.error_description || r.error));
+        if (!google.accounts.oauth2.hasGrantedAllScopes(r, GD_SCOPE)) return rej(new Error('PCAM needs permission to save to your Google Drive — tick the box when Google asks.'));
+        setTok({ t: r.access_token, exp: Date.now() / 1000 + (+r.expires_in || 3600) }); res(r.access_token);
+      },
+      error_callback: e => rej(new Error(e && e.type === 'popup_closed' ? 'Sign-in window closed.' : e && e.type === 'popup_failed_to_open' ? 'Your browser blocked the Google window — allow pop-ups for PCAM and try again.' : (e && e.message) || 'Google sign-in failed')),
+    });
+    tc.requestAccessToken({ prompt: interactive ? 'select_account' : '', ...(CL.acct && CL.acct.email && !interactive ? { login_hint: CL.acct.email } : {}) });
+  });
 }
-let oauthMsg = '';
-async function oauthReturn() {
-  const h = new URLSearchParams(location.hash.slice(1)), q = new URLSearchParams(location.search);
-  const err = h.get('error_description') || q.get('error_description') || h.get('error') || q.get('error');
-  if (!h.get('access_token') && !err) return false;
-  const prov = PROVIDERS[localStorage.getItem('pcam.oauth')] || 'that account'; localStorage.removeItem('pcam.oauth');
-  history.replaceState(null, '', location.pathname + location.search.replace(/[?&](error|error_code|error_description)=[^&]*/g, '').replace(/^&/, '?'));
-  if (err) { oauthMsg = /PCAM_FULL|Database error saving new user/i.test(err) ? FULL_MSG : `Couldn't sign in with ${prov}: ${err.replace(/\+/g, ' ')}`; return 'error'; }
-  try {
-    const at = h.get('access_token');
-    const r = await fetch(CL.url() + '/auth/v1/user', { headers: { apikey: CL.key(), Authorization: 'Bearer ' + at } });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    keepSession({ access_token: at, refresh_token: h.get('refresh_token'), expires_in: h.get('expires_in'), user: await r.json() });
-    status(`Signed in with ${prov}.`); afterSignIn(); return true;
-  } catch (e) { oauthMsg = `Couldn't finish signing in with ${prov} (${e.message}). Try again.`; return 'error'; }
+async function cloudSignIn() {
+  await getToken(true);   // called straight from the tap
+  const ab = await (await api('/drive/v3/about?fields=user(emailAddress,displayName),storageQuota')).json();
+  const email = ab.user && ab.user.emailAddress;
+  const same = CL.acct && CL.acct.email === email;
+  setAcct({ email, name: ab.user && ab.user.displayName, folder: same ? CL.acct.folder : null });
+  needTap = false; afterSignIn();
 }
-async function cloudSignIn(email, pw) { keepSession(await authCall('token?grant_type=password', { email, password: pw })); afterSignIn(); }
-async function cloudSignUp(email, pw) {
-  const j = await authCall('signup', { email, password: pw });
-  if (j.access_token) { keepSession(j); afterSignIn(); return true; }
-  return false; // the project asks people to confirm their email first
+// back after an hour (Google's limit) or after reopening PCAM: one tap on ☁ refreshes it
+let needTap = false;
+async function resumeToken() { await getToken(false); needTap = false; cloudBtn('Syncing…'); syncAll(); }
+function cloudSignOut() {
+  const t = CL.tok && CL.tok.t; setTok(null); setAcct(null); for (const k in clipMap) delete clipMap[k]; keepClipMap(); proj.synced = 0; projFile = {}; saveProj(); cloudBtn('Signed out');
+  try { if (t && window.google && google.accounts.oauth2.revoke) google.accounts.oauth2.revoke(t, () => { }); } catch (e) { }
 }
-function cloudSignOut() { setSess(null); proj.synced = 0; saveProj(); cloudBtn('Signed out'); }
-async function accessToken(force) {
-  if (!signedIn()) throw new Error('Not signed in');
-  if (force || CL.sess.exp - 90 < Date.now() / 1000) {
-    try { const j = await authCall('token?grant_type=refresh_token', { refresh_token: CL.sess.refresh }); keepSession(j); }
-    catch (e) { if (e.status === 400 || e.status === 401) { setSess(null); status('Your sign-in expired — sign in again (☁).'); } throw e; }
+async function api(path, opts = {}) {
+  if (!hasToken()) { needTap = true; cloudBtn(); throw Object.assign(new Error('Tap ☁ to keep syncing'), { needTap: true }); }
+  const r = await fetch(path.startsWith('http') ? path : GAPI + path, { ...opts, headers: { Authorization: 'Bearer ' + CL.tok.t, ...(opts.headers || {}) } });
+  if (r.status === 401) { setTok(null); needTap = true; cloudBtn(); throw Object.assign(new Error('Tap ☁ to keep syncing'), { needTap: true, status: 401 }); }
+  if (!r.ok) {
+    const t = await r.text().catch(() => ''); let m = t; try { const j = JSON.parse(t); m = (j.error && (j.error.message || j.error)) || t; } catch (e) { }
+    const e = new Error(m || 'HTTP ' + r.status); e.status = r.status; if (/storageQuotaExceeded|quota/i.test(t) && r.status === 403) e.full = true; throw e;
   }
-  return CL.sess.access;
-}
-async function api(path, opts = {}, retry = true) {
-  const r = await fetch(CL.url() + path, { ...opts, headers: { apikey: CL.key(), Authorization: 'Bearer ' + await accessToken(), ...(opts.headers || {}) } });
-  if (r.status === 401 && retry) { await accessToken(true); return api(path, opts, false); }
-  if (!r.ok) { const t = await r.text().catch(() => ''); let m = t; try { const j = JSON.parse(t); m = j.message || j.msg || j.error || t; } catch (e) { } const e = new Error(m || 'HTTP ' + r.status); e.status = r.status; throw e; }
   return r;
+}
+
+/* ---------------- Drive files: one “PCAM” folder; a .json file per project, the clips next to it ---------------- */
+const q = s => encodeURIComponent(s);
+let folderP = null;   // one lookup at a time, so there's only ever one PCAM folder
+function folderId() {
+  if (CL.acct.folder) return Promise.resolve(CL.acct.folder);
+  return folderP || (folderP = findOrMakeFolder().finally(() => { folderP = null; }));
+}
+async function findOrMakeFolder() {
+  const l = await (await api(`/drive/v3/files?q=${q("name='PCAM' and mimeType='application/vnd.google-apps.folder' and trashed=false")}&fields=files(id)&spaces=drive`)).json();
+  let id = l.files && l.files[0] && l.files[0].id;
+  if (!id) id = (await (await api('/drive/v3/files?fields=id', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'PCAM', mimeType: 'application/vnd.google-apps.folder', description: 'Projects and clips from PCAM - Video Editor' }) })).json()).id;
+  setAcct({ ...CL.acct, folder: id }); return id;
+}
+function multipart(meta, body, type = 'application/json') {
+  const b = 'pcam' + Math.random().toString(36).slice(2);
+  return { headers: { 'Content-Type': 'multipart/related; boundary=' + b }, body: new Blob([`--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${b}\r\nContent-Type: ${type}\r\n\r\n`, body, `\r\n--${b}--`]) };
+}
+let projFile = {};   // project id -> Drive file id
+const rowOf = f => ({ id: f.appProperties.pid, fileId: f.id, name: f.appProperties.pname || f.name.replace(/\.pcam\.json$/, ''), device: f.appProperties.device, updated_at: new Date(+f.appProperties.updated || Date.parse(f.modifiedTime)).toISOString() });
+async function listProjects() {
+  const fid = await folderId();
+  const l = await (await api(`/drive/v3/files?q=${q(`'${fid}' in parents and trashed=false and appProperties has { key='pcam' and value='project' }`)}&fields=files(id,name,modifiedTime,appProperties)&pageSize=200&spaces=drive`)).json();
+  const rows = (l.files || []).filter(f => f.appProperties && f.appProperties.pid).map(rowOf).sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at));
+  rows.forEach(r => projFile[r.id] = r.fileId);
+  return rows;
+}
+async function findProjectFile(id) {
+  if (projFile[id]) return projFile[id];
+  const fid = await folderId();
+  const l = await (await api(`/drive/v3/files?q=${q(`'${fid}' in parents and trashed=false and appProperties has { key='pid' and value='${id}' }`)}&fields=files(id)&spaces=drive`)).json();
+  return projFile[id] = l.files && l.files[0] && l.files[0].id;
+}
+async function projectMeta(id) {
+  const f = await findProjectFile(id); if (!f) return null;
+  try { return rowOf(await (await api(`/drive/v3/files/${f}?fields=id,name,modifiedTime,appProperties,trashed`)).json()); }
+  catch (e) { if (e.status === 404) { delete projFile[id]; return null; } throw e; }
+}
+async function fetchProject(id) {
+  const m = await projectMeta(id); if (!m) return null;
+  const data = await (await api(`/drive/v3/files/${m.fileId}?alt=media`)).json();
+  return { ...m, data };
+}
+async function writeProject(id, name, data, updated) {
+  const meta = { name: `${name}.pcam.json`, mimeType: 'application/json', appProperties: { pcam: 'project', pid: id, pname: name.slice(0, 100), device: deviceName(), updated: String(updated) } };
+  const fileId = await findProjectFile(id);
+  if (fileId) { const m = multipart(meta, JSON.stringify(data)); await api(`/upload/drive/v3/files/${fileId}?uploadType=multipart&fields=id`, { method: 'PATCH', headers: m.headers, body: m.body }); }
+  else { const m = multipart({ ...meta, parents: [await folderId()] }, JSON.stringify(data)); projFile[id] = (await (await api('/upload/drive/v3/files?uploadType=multipart&fields=id', { method: 'POST', headers: m.headers, body: m.body })).json()).id; }
 }
 
 /* ---------------- projects ---------------- */
@@ -101,13 +147,14 @@ async function pushProject() {
   if (!signedIn() || pushing) return;
   if (!proj.id) { proj.id = newId(); saveProj(); }
   if (!navigator.onLine) { cloudBtn('Offline — will sync'); return; }
+  if (!hasToken()) { needTap = true; cloudBtn(); return; }
   pushing = true; cloudBtn('Saving…');
-  const now = new Date().toISOString();
+  const now = Date.now();
   try {
-    await api('/rest/v1/projects', { method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify({ id: proj.id, name: proj.name, data: { S, meta: metaList() }, device: deviceName(), updated_at: now }) });
-    proj.synced = Date.parse(now); proj.dirty = false; saveProj(); cloudBtn('Saved');
-  } catch (e) { console.warn(e); cloudBtn('Not saved — retrying'); clearTimeout(pushT); pushT = setTimeout(pushProject, 15000); if (e.status === 404 || /relation|does not exist/i.test(e.message)) status('Cloud: the projects table is missing — run supabase/setup.sql in your Supabase project.'); }
-  finally { pushing = false; if (proj.dirty) { clearTimeout(pushT); pushT = setTimeout(pushProject, 2500); } }
+    await writeProject(proj.id, proj.name, { S, meta: metaList() }, now);
+    proj.synced = now; proj.dirty = false; saveProj(); cloudBtn('Saved');
+  } catch (e) { console.warn(e); if (!e.needTap) { cloudBtn('Not saved — retrying'); clearTimeout(pushT); pushT = setTimeout(pushProject, 15000); if (e.full) status('Your Google Drive is full — the project could not be saved to it.'); } }
+  finally { pushing = false; if (proj.dirty && hasToken()) { clearTimeout(pushT); pushT = setTimeout(pushProject, 2500); } }
 }
 const _saveCloud = save;
 save = function () {
@@ -115,8 +162,6 @@ save = function () {
   if (!signedIn() || loadingProject) return;
   proj.dirty = true; cloudBtn('Changes…'); clearTimeout(pushT); pushT = setTimeout(pushProject, 2500);
 };
-async function listProjects() { return (await api('/rest/v1/projects?select=id,name,device,updated_at&order=updated_at.desc')).json(); }
-async function fetchProject(id) { const rows = await (await api('/rest/v1/projects?id=eq.' + encodeURIComponent(id) + '&select=*')).json(); return rows[0]; }
 let loadingProject = false;
 function loadProjectData(row) {
   loadingProject = true;
@@ -125,7 +170,7 @@ function loadProjectData(row) {
     const d = row.data || {}, keep = {};
     for (const m of d.meta || []) { const a = assets[m.id]; if (a && !a.missing) keep[m.id] = a; }
     for (const k in assets) if (!keep[k]) { const a = assets[k]; if (a.el && a.el.pause) a.el.pause(); delete assets[k]; }
-    for (const m of d.meta || []) { if (keep[m.id]) Object.assign(keep[m.id], { cloud: m.cloud, cloudKind: m.cloudKind }); else assets[m.id] = { ...m, missing: true }; }
+    for (const m of d.meta || []) { if (keep[m.id]) Object.assign(keep[m.id], { cloud: m.cloud, cloudKind: m.cloudKind, cloudSize: m.cloudSize }); else assets[m.id] = { ...m, missing: true }; }
     S = { ...blankState(), ...(d.S || {}) };
     proj.id = row.id; proj.name = row.name || 'My video'; proj.synced = Date.parse(row.updated_at) || Date.now(); proj.dirty = false; saveProj();
     sel = null; multi = []; undoStack.length = 0;
@@ -151,82 +196,81 @@ async function newProject() {
   if (signedIn()) pushProject();
   status('New project — import your clips to start.');
 }
+async function allProjectData() { const rows = await listProjects(); const out = []; for (const r of rows) { try { out.push({ ...r, data: await (await api(`/drive/v3/files/${r.fileId}?alt=media`)).json() }); } catch (e) { console.warn(e); } } return out; }
 async function deleteProject(id) {
-  const row = await fetchProject(id).catch(() => null);
-  const paths = ((row && row.data && row.data.meta) || []).map(m => m.cloud).filter(Boolean);
-  // only remove clips no other project uses
-  if (paths.length) {
-    const others = await (await api('/rest/v1/projects?select=data&id=neq.' + encodeURIComponent(id))).json().catch(() => []);
-    const used = new Set(others.flatMap(o => ((o.data && o.data.meta) || []).map(m => m.cloud)));
-    const gone = paths.filter(p => !used.has(p));
-    if (gone.length) await api('/storage/v1/object/media', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prefixes: gone }) }).catch(e => console.warn(e));
-  }
-  await api('/rest/v1/projects?id=eq.' + encodeURIComponent(id), { method: 'DELETE' });
+  const rows = await allProjectData(), me = rows.find(r => r.id === id);
+  const used = new Set(rows.filter(r => r.id !== id).flatMap(r => ((r.data && r.data.meta) || []).map(m => m.cloud)));
+  for (const m of ((me && me.data && me.data.meta) || [])) if (m.cloud && !used.has(m.cloud)) { await api(`/drive/v3/files/${m.cloud}`, { method: 'DELETE' }).catch(e => console.warn(e)); forgetClip(m.cloud); }
+  if (me) await api(`/drive/v3/files/${me.fileId}`, { method: 'DELETE' });
+  delete projFile[id]; usageCache.t = 0;
   if (id === proj.id) { proj.id = null; proj.synced = 0; saveProj(); }
 }
 // pick up changes made on the other device
 let checking = false;
 async function checkRemote(interactive) {
-  if (!signedIn() || !proj.id || checking || !navigator.onLine) return;
+  if (!signedIn() || !proj.id || checking || !navigator.onLine || !hasToken()) return;
   checking = true;
   try {
-    const rows = await (await api('/rest/v1/projects?id=eq.' + encodeURIComponent(proj.id) + '&select=updated_at,device,name')).json();
-    const r = rows[0];
+    const r = await projectMeta(proj.id);
     if (!r) { if (S.clips.length || S.texts.length) pushProject(); return; }
     const remote = Date.parse(r.updated_at);
     if (remote <= (proj.synced || 0) + 500) return;
     if (proj.dirty && !confirm(`“${r.name}” was changed on ${r.device || 'another device'} (${ago(remote)}).\n\nOK = load that version\nCancel = keep the one on this ${/iPhone|iPad|Android/.test(deviceName()) ? 'phone' : 'computer'} (it will replace the other)`)) { pushProject(); return; }
     const row = await fetchProject(proj.id); if (row) { loadProjectData(row); status(`Updated with your changes from ${row.device || 'your other device'}.`); }
-  } catch (e) { console.warn(e); if (interactive) status('Cloud: ' + e.message); }
+  } catch (e) { console.warn(e); if (interactive && !e.needTap) status('Cloud: ' + e.message); }
   finally { checking = false; }
 }
+function syncAll() { if (proj.dirty) pushProject(); checkRemote(true).then(() => fetchCloudMedia()); Object.values(assets).forEach(queueUpload); pumpUploads(); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkRemote(); else if (proj.dirty) pushProject(); });
 addEventListener('online', () => { if (proj.dirty) pushProject(); checkRemote(); fetchCloudMedia(); pumpUploads(); });
 addEventListener('pagehide', () => { if (proj.dirty && signedIn()) pushProject(); });
-setInterval(() => { if (document.visibilityState === 'visible') checkRemote(); }, 60000);
+setInterval(() => { if (document.visibilityState === 'visible') { checkRemote(); if (signedIn() && !hasToken() && !needTap) { needTap = true; cloudBtn(); } } }, 60000);
 
-/* ---------------- clips in the cloud (Supabase Storage, bucket “media”) ---------------- */
-const encPath = p => p.split('/').map(encodeURIComponent).join('/');
-const safeName = n => n.replace(/[^\w.\-]+/g, '_').slice(-80) || 'clip';
+/* ---------------- clips in your Drive ---------------- */
 const upQueue = []; let upBusy = false, needGesture = false;
-function queueUpload(a) { if (!a || a.cloud || a._upQueued || !a.file || a.missing) return; a._upQueued = true; upQueue.push(a); pumpUploads(); }
-function uploadBlob(path, blob, label) {
-  return new Promise(async (res, rej) => {
-    let tok; try { tok = await accessToken(); } catch (e) { return rej(e); }
+// which clips are already in Drive (survives reloads, so nothing is uploaded twice)
+const clipMap = (() => { try { return JSON.parse(localStorage.getItem('pcam.gClips') || '{}'); } catch (e) { return {}; } })();
+const keepClipMap = () => localStorage.setItem('pcam.gClips', JSON.stringify(clipMap));
+function queueUpload(a) {
+  if (a && !a.cloud && clipMap[a.id]) { Object.assign(a, clipMap[a.id]); return; }
+  if (!a || a.cloud || a._upQueued || !a.file || a.missing) return; a._upQueued = true; upQueue.push(a); pumpUploads(); }
+// resumable upload: ask Drive for an upload address, then send the file there (with progress)
+async function uploadBlob(name, blob, label, aid) {
+  const meta = { name, parents: [await folderId()], appProperties: { pcam: 'clip', aid }, description: 'PCAM clip' };
+  const r = await api('/upload/drive/v3/files?uploadType=resumable&fields=id,size', { method: 'POST', headers: { 'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Type': blob.type || 'application/octet-stream', 'X-Upload-Content-Length': String(blob.size) }, body: JSON.stringify(meta) });
+  const loc = r.headers.get('Location'); if (!loc) throw new Error('Drive did not give an upload address');
+  return new Promise((res, rej) => {
     const x = new XMLHttpRequest();
-    x.open('POST', CL.url() + '/storage/v1/object/media/' + encPath(path));
-    x.setRequestHeader('apikey', CL.key()); x.setRequestHeader('Authorization', 'Bearer ' + tok);
-    x.setRequestHeader('x-upsert', 'true'); x.setRequestHeader('Content-Type', blob.type || 'application/octet-stream');
+    x.open('PUT', loc); x.setRequestHeader('Content-Type', blob.type || 'application/octet-stream');
     x.upload.onprogress = e => { if (e.lengthComputable) cloudBtn(`Uploading ${label} ${Math.round(e.loaded / e.total * 100)}%`); };
-    x.onload = () => x.status < 300 ? res() : rej(Object.assign(new Error((() => { try { const j = JSON.parse(x.responseText); return j.message || j.error || x.responseText; } catch (e) { return x.responseText || 'HTTP ' + x.status; } })()), { status: x.status }));
+    x.onload = () => { if (x.status < 300) { try { res(JSON.parse(x.responseText).id); } catch (e) { rej(new Error('bad reply from Drive')); } } else rej(Object.assign(new Error((() => { try { return JSON.parse(x.responseText).error.message; } catch (e) { return 'HTTP ' + x.status; } })()), { status: x.status, full: /quota/i.test(x.responseText) })); };
     x.onerror = () => rej(new Error('network error'));
     x.send(blob);
   });
 }
+const safeName = n => n.replace(/[\\/:*?"<>|]+/g, '_').slice(-100) || 'clip';
 async function pumpUploads() {
-  if (upBusy || !signedIn() || !cloudMediaOn() || !navigator.onLine) return;
+  if (upBusy || !signedIn() || !cloudMediaOn() || !navigator.onLine || !hasToken()) return;
   const a = upQueue.find(x => !x.cloud && x.file && !x._upSkip); if (!a) { if (!pushing) cloudBtn(proj.dirty ? 'Changes…' : 'Saved'); return; }
   upBusy = true;
   try {
-    const label = assetName(a).slice(0, 24), base = `${CL.sess.uid}/${a.id}/`;
-    const used = await cloudUsage(), room = SHARE_MB() * 1e6 - used;
-    if (room < Math.min(a.size, 5e6)) { a._upSkip = true; status(`Your ${SHARE_MB()} MB of cloud space is full — ${a.name} stays on this device. ☁ → Free up space.`); upBusy = false; return; }
-    if (a.size <= ORIGINAL_MAX() || a.type !== 'video') {
-      if (a.size > Math.min(cloudLimit(), room)) { a._upSkip = true; status(`${a.name} is too big for cloud storage (${(a.size / 1e6).toFixed(0)} MB).`); }
-      else { await uploadBlob(base + safeName(a.name), a.file, label); a.cloud = base + safeName(a.name); a.cloudKind = 'original'; a.cloudSize = a.size; }
-    } else {
+    const label = assetName(a).slice(0, 24);
+    const room = await driveRoom();
+    if (room < Math.min(a.size, 5e6)) { a._upSkip = true; status(`Your Google Drive is full — ${a.name} stays on this device. Free up space in Drive, or ☁ → Free up space.`); upBusy = false; return; }
+    let blob = a.file, kind = 'original', name = safeName(a.name);
+    if (a.type === 'video' && (a.size > ORIGINAL_MAX() || a.size > room)) {
       cloudBtn(`Making cloud copy of ${label}…`);
-      const blob = await makeCloudCopy(a, p => cloudBtn(`Cloud copy ${label} ${Math.round(p * 100)}%`));
-      if (blob.size > Math.min(cloudLimit(), room)) { a._upSkip = true; status(`${a.name} is too long for your free cloud space even as a small copy — it stays on this device.`); }
-      else { const ext = /mp4/.test(blob.type) ? 'mp4' : 'webm'; await uploadBlob(base + 'cloud-copy.' + ext, blob, label); a.cloud = base + 'cloud-copy.' + ext; a.cloudKind = 'copy'; a.cloudSize = blob.size; }
+      blob = await makeCloudCopy(a, p => cloudBtn(`Cloud copy ${label} ${Math.round(p * 100)}%`)); kind = 'copy';
+      name = safeName(a.name.replace(/\.\w+$/, '')) + ' (540p copy).' + (/mp4/.test(blob.type) ? 'mp4' : 'webm');
     }
-    if (a.cloud) { usageCache.t = 0; save(); upQueue.splice(upQueue.indexOf(a), 1); }
+    if (blob.size > room) { a._upSkip = true; status(`${a.name} doesn't fit in your Google Drive — it stays on this device.`); }
+    else { a.cloud = await uploadBlob(name, blob, label, a.id); a.cloudKind = kind; a.cloudSize = blob.size; clipMap[a.id] = { cloud: a.cloud, cloudKind: kind, cloudSize: blob.size }; keepClipMap(); usageCache.t = 0; save(); upQueue.splice(upQueue.indexOf(a), 1); }
   } catch (e) {
     console.warn(e);
+    if (e.needTap) { upBusy = false; return; }
     if (e.name === 'NotAllowedError') { needGesture = true; cloudBtn('Tap to finish uploading'); upBusy = false; return; }
     a._upFails = (a._upFails || 0) + 1;
-    if (/bucket|not found/i.test(e.message) && e.status === 400 || e.status === 404) status('Cloud: the “media” storage bucket is missing — run supabase/setup.sql in your Supabase project.');
-    else if (e.status === 413 || /exceeded|too large|maximum allowed size/i.test(e.message)) { a._upSkip = true; status(`${a.name} is bigger than your Supabase file limit — it stays on this device.`); }
+    if (e.full) { a._upSkip = true; status(`Your Google Drive is full — ${a.name} stays on this device.`); }
     else status(`Couldn't upload ${a.name} (${e.message}) — will try again.`);
     if (a._upFails > 3) a._upSkip = true;
   }
@@ -270,7 +314,7 @@ async function makeCloudCopy(a, onPct) {
 }
 let fetchingMedia = false;
 async function fetchCloudMedia() {
-  if (fetchingMedia || !signedIn() || !navigator.onLine) return;
+  if (fetchingMedia || !signedIn() || !navigator.onLine || !hasToken()) return;
   const miss = Object.values(assets).filter(a => a.missing && a.cloud); if (!miss.length) return;
   fetchingMedia = true;
   try {
@@ -279,47 +323,51 @@ async function fetchCloudMedia() {
       if (!a.missing) continue;
       cloudBtn(`Downloading ${assetName(a).slice(0, 24)} (${n + 1}/${miss.length})`);
       try {
-        const blob = await (await api('/storage/v1/object/authenticated/media/' + encPath(a.cloud))).blob();
+        const blob = await (await api(`/drive/v3/files/${a.cloud}?alt=media`)).blob();
         const f = new File([blob], a.name, { type: blob.type || (a.type === 'video' ? 'video/mp4' : '') });
-        const size = a.size; a.file = f; a.url = URL.createObjectURL(f); a.missing = false; a.fromCloud = a.cloudKind; loadAssetEl(a, false); a.size = size; n++;
-      } catch (e) { console.warn(e); status(`Couldn't download ${a.name} from the cloud (${e.message}).`); }
+        const size = a.size; a.file = f; a.url = URL.createObjectURL(f); a.missing = false; a.fromCloud = a.cloudKind; loadAssetEl(a, false); a.size = size; n++; clipMap[a.id] = { cloud: a.cloud, cloudKind: a.cloudKind, cloudSize: a.cloudSize }; keepClipMap();
+      } catch (e) { console.warn(e); if (e.needTap) break; status(`Couldn't download ${a.name} from your Drive (${e.status === 404 ? 'it was deleted from Drive' : e.message}).`); }
     }
-    if (n) status(`Downloaded ${n} clip${n > 1 ? 's' : ''} from the cloud${miss.some(a => a.cloudKind === 'copy') ? ' (longer clips come as small 540p cloud copies — re-import the original for full-quality export)' : ''}.`);
+    if (n) status(`Downloaded ${n} clip${n > 1 ? 's' : ''} from your Google Drive${miss.some(a => a.cloudKind === 'copy') ? ' (some came as small 540p copies — import the original for a full-quality export)' : ''}.`);
   } finally { fetchingMedia = false; cloudBtn(); }
 }
 // upload new imports a few seconds after they open
+function forgetClip(fileId) { for (const k in clipMap) if (clipMap[k].cloud === fileId) delete clipMap[k]; keepClipMap(); for (const a of Object.values(assets)) if (a.cloud === fileId) { a.cloud = a.cloudKind = a.cloudSize = undefined; } }
 const _readyCloud = ready;
 ready = function (a, autoAdd) { const r = _readyCloud(a, autoAdd); if (!a.fromCloud) setTimeout(() => queueUpload(a), 5000); return r; };
 
-/* ---------------- staying inside the free plan ---------------- */
-const usageCache = { t: 0, v: 0, rows: null };
-async function cloudRows() { return (await api('/rest/v1/projects?select=id,name,updated_at,data')).json(); }
-async function cloudUsage() {
-  if (Date.now() - usageCache.t < 30000) return usageCache.v + Object.values(assets).filter(a => a.cloud && !seenPath(a.cloud)).reduce((n, a) => n + (a.cloudSize || 0), 0);
-  const rows = await cloudRows(), seen = new Map();
-  for (const r of rows) for (const m of (r.data && r.data.meta) || []) if (m.cloud) seen.set(m.cloud, m.cloudSize || m.size || 0);
-  for (const a of Object.values(assets)) if (a.cloud && !seen.has(a.cloud)) seen.set(a.cloud, a.cloudSize || 0);
-  usageCache.t = Date.now(); usageCache.rows = rows; usageCache.paths = seen; usageCache.v = [...seen.values()].reduce((n, x) => n + x, 0);
-  return usageCache.v;
+/* ---------------- space ---------------- */
+const usageCache = { t: 0, quota: null, pcam: 0 };
+async function driveQuota() {
+  if (Date.now() - usageCache.t < 30000 && usageCache.quota) return usageCache.quota;
+  const ab = await (await api('/drive/v3/about?fields=storageQuota')).json();
+  usageCache.quota = ab.storageQuota || {}; usageCache.t = Date.now(); return usageCache.quota;
 }
-const seenPath = p => usageCache.paths && usageCache.paths.has(p);
-// remove the cloud clips of projects nobody opened for a while (the projects stay; clips stay on the devices that have them)
+async function driveRoom() { const s = await driveQuota(); return s.limit ? Math.max(0, +s.limit - +(s.usage || 0)) : Infinity; }
+async function pcamUsage() {
+  const fid = await folderId(); let n = 0, tok = '';
+  do {
+    const l = await (await api(`/drive/v3/files?q=${q(`'${fid}' in parents and trashed=false`)}&fields=nextPageToken,files(size)&pageSize=1000&spaces=drive${tok ? '&pageToken=' + tok : ''}`)).json();
+    n += (l.files || []).reduce((s, f) => s + (+f.size || 0), 0); tok = l.nextPageToken || '';
+  } while (tok);
+  return n;
+}
+// remove the Drive clips of projects nobody opened for a while (the projects stay; clips stay on the devices that have them)
 async function freeCloudSpace(days = 14) {
-  const rows = await cloudRows(), cutoff = Date.now() - days * 864e5;
-  const recent = new Set(rows.filter(r => Date.parse(r.updated_at) >= cutoff || r.id === proj.id).flatMap(r => ((r.data && r.data.meta) || []).map(m => m.cloud).filter(Boolean)));
+  const rows = await allProjectData(), cutoff = Date.now() - days * 864e5;
+  const fresh = r => Date.parse(r.updated_at) >= cutoff || r.id === proj.id;
+  const recent = new Set(rows.filter(fresh).flatMap(r => ((r.data && r.data.meta) || []).map(m => m.cloud).filter(Boolean)));
   let freed = 0; const gone = new Set();
   for (const r of rows) {
-    if (Date.parse(r.updated_at) >= cutoff || r.id === proj.id) continue;
-    const meta = (r.data && r.data.meta) || [];
-    const drop = meta.filter(m => m.cloud && !recent.has(m.cloud));
+    if (fresh(r)) continue;
+    const meta = (r.data && r.data.meta) || [], drop = meta.filter(m => m.cloud && !recent.has(m.cloud));
     if (!drop.length) continue;
-    drop.forEach(m => { if (!gone.has(m.cloud)) { gone.add(m.cloud); freed += m.cloudSize || 0; } });
+    for (const m of drop) if (!gone.has(m.cloud)) { await api(`/drive/v3/files/${m.cloud}`, { method: 'DELETE' }).catch(e => console.warn(e)); gone.add(m.cloud); freed += m.cloudSize || 0; forgetClip(m.cloud); }
     const data = { ...r.data, meta: meta.map(m => m.cloud && !recent.has(m.cloud) ? { ...m, cloud: undefined, cloudKind: undefined, cloudSize: undefined } : m) };
-    await api('/rest/v1/projects?id=eq.' + encodeURIComponent(r.id), { method: 'PATCH', headers: { 'Content-Type': 'application/json', Prefer: 'return=minimal' }, body: JSON.stringify({ data }) });
+    await writeProject(r.id, r.name, data, Date.parse(r.updated_at));
   }
-  if (gone.size) await api('/storage/v1/object/media', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prefixes: [...gone] }) });
   usageCache.t = 0;
-  return gone.size ? `Freed ${(freed / 1e6).toFixed(0)} MB (${gone.size} clip${gone.size > 1 ? 's' : ''} from projects not opened for ${days} days).` : `Nothing to free — all your cloud clips belong to projects opened in the last ${days} days.`;
+  return gone.size ? `Freed ${fmtMB(freed)} (${gone.size} clip${gone.size > 1 ? 's' : ''} from projects not opened for ${days} days).` : `Nothing to free — all your Drive clips belong to projects opened in the last ${days} days.`;
 }
 
 /* ---------------- after sign-in ---------------- */
@@ -332,88 +380,88 @@ async function afterSignIn() {
     else if (list.length) { showCloud(); }
     Object.values(assets).forEach(queueUpload);
     fetchCloudMedia();
-  } catch (e) { status('Cloud: ' + e.message); }
+  } catch (e) { if (!e.needTap) status('Cloud: ' + e.message); }
 }
 
 /* ---------------- UI ---------------- */
-$('#bImport').insertAdjacentHTML('beforebegin', '<button id="bCloud" title="Sign in to continue your projects on any device">☁ Sign in</button>');
+$('#bImport').insertAdjacentHTML('beforebegin', '<button id="bCloud" title="Sign in with Google to continue your projects on any device">☁ Sign in</button>');
 document.body.insertAdjacentHTML('beforeend', '<div id="cloudBg"><div id="cloudBox" role="dialog" aria-label="Account and projects"></div></div>');
 function cloudBtn(msg) {
   if (msg) syncMsg = msg;
   const b = $('#bCloud'); if (!b) return;
-  if (!signedIn()) { b.textContent = '☁ Sign in'; b.classList.remove('on'); return; }
+  if (!signedIn()) { b.textContent = '☁ Sign in'; b.classList.remove('on', 'tap'); return; }
   b.classList.add('on');
-  b.textContent = '☁ ' + (needGesture ? 'Tap to finish uploading' : syncMsg || 'Saved');
+  const tap = !hasToken() || needTap; b.classList.toggle('tap', tap);
+  b.textContent = '☁ ' + (tap ? 'Tap to sync' : needGesture ? 'Tap to finish uploading' : syncMsg || 'Saved');
 }
+const GBTN = '<b class="gG">G</b>';
 function showCloud(view) {
   const box = $('#cloudBox'); $('#cloudBg').classList.add('on');
   const close = '<button class="small cx" id="clX" title="Close">✕</button>';
   if (!cloudReady() || view === 'setup') {
-    box.innerHTML = `${close}<h2>Connect your cloud</h2>
-      <p class="hint">PCAM saves projects and clips to your own free Supabase project. Paste its two values (Supabase → Project Settings → API).</p>
-      <label>Project URL<input id="clUrl" placeholder="https://xxxx.supabase.co" value="${esc(CL.url())}"></label>
-      <label>anon public key<input id="clKey" placeholder="eyJhbGciOi…" value="${esc(CL.key())}"></label>
-      <div class="row"><button class="acc" id="clSaveCfg">Connect</button></div>`;
-    $('#clSaveCfg').onclick = () => { localStorage.setItem('pcam.sbUrl', $('#clUrl').value.trim()); localStorage.setItem('pcam.sbKey', $('#clKey').value.trim()); showCloud(); };
+    box.innerHTML = `${close}<h2>Connect Google Drive</h2>
+      <p class="hint">PCAM saves projects to each person's own Google Drive. The app's owner sets this up once: paste PCAM's Google <b>OAuth client ID</b> (see <a href="https://github.com/petterm15/pcam/blob/main/GOOGLE-DRIVE-SETUP.md" target="_blank" rel="noopener">the setup steps</a>).</p>
+      <label>OAuth client ID<input id="clCid" placeholder="1234567890-abc….apps.googleusercontent.com" value="${esc(CL.cid())}"></label>
+      <div class="row"><button class="acc" id="clSaveCfg">Save</button></div>`;
+    $('#clCid').onkeydown = e => e.stopPropagation();
+    $('#clSaveCfg').onclick = () => { localStorage.setItem('pcam.gClientId', $('#clCid').value.trim()); showCloud(); };
   } else if (!signedIn()) {
     box.innerHTML = `${close}<h2>Sign in</h2>
-      <p class="hint">Use the same account on your iPhone and your computer — your projects and clips follow you.</p>
-      <div id="clOauth"></div>
-      ${oauthMsg ? `<div class="hint clErr">${esc(oauthMsg)}</div>` : ''}
-      <label>Email<input id="clEmail" type="email" autocomplete="email" inputmode="email" value="${esc(localStorage.getItem('pcam.lastEmail') || '')}"></label>
-      <label>Password<input id="clPw" type="password" autocomplete="current-password"></label>
-      <div class="row"><button class="acc" id="clIn">Sign in</button><button id="clUp">Create account</button></div>
-      <div class="hint" id="clMsg"></div>
-      <div class="hint" style="margin-top:14px">Your videos are stored in your own cloud account, not shared with anyone. <a href="#" id="clCfg">Cloud settings</a></div>`;
-    const go = async up => {
-      const em = $('#clEmail').value.trim(), pw = $('#clPw').value; const msg = $('#clMsg');
-      if (!em || pw.length < 6) { msg.textContent = 'Enter your email and a password of at least 6 characters.'; return; }
-      localStorage.setItem('pcam.lastEmail', em); msg.textContent = up ? 'Creating your account…' : 'Signing in…';
-      try {
-        if (up) { const ok = await cloudSignUp(em, pw); if (!ok) { msg.textContent = 'Check your email and tap the confirmation link, then come back and sign in.'; return; } }
-        else await cloudSignIn(em, pw);
-        if ($('#cloudBg').classList.contains('on')) showCloud();
-      } catch (e) { msg.textContent = up && (/PCAM_FULL|Database error saving new user/i.test(e.message) || e.status === 500) ? 'PCAM is full right now — it’s limited to 5 people. Ask the person who invited you.' : /already registered/i.test(e.message) ? 'That email already has an account — tap Sign in instead.' : /invalid login/i.test(e.message) ? 'Wrong email or password.' : /not confirmed/i.test(e.message) ? 'Confirm your email first (check your inbox), then sign in.' : e.message; }
+      <p class="hint">Sign in with Google on your iPhone and your computer — your projects and clips are saved to <b>your own Google Drive</b> (a “PCAM” folder) and follow you.</p>
+      <div id="clOauth"><button class="oauth" id="clGoogle">${GBTN} Continue with Google</button></div>
+      <div class="hint clErr" id="clMsg"></div>
+      <div class="hint" style="margin-top:14px">PCAM can only see the files it saves itself — nothing else in your Drive. Free Google accounts have 15 GB. <a href="./privacy.html" target="_blank">Privacy</a> · <a href="#" id="clCfg">Settings</a></div>`;
+    $('#clGoogle').onclick = async () => {
+      const msg = $('#clMsg'); msg.textContent = 'Opening Google…';
+      try { await cloudSignIn(); msg.textContent = ''; if ($('#cloudBg').classList.contains('on')) showCloud(); }
+      catch (e) { msg.textContent = e.message; }
     };
-    oauthMsg = '';
-    loadProviders().then(list => {
-      const el = $('#clOauth'); if (!el || !list || !list.length) return;
-      el.innerHTML = list.map(p => `<button class="oauth" data-p="${p}">${p === 'google' ? '<b class="gG">G</b>' : '<b class="gF">f</b>'} Continue with ${PROVIDERS[p]}</button>`).join('') + '<div class="orLine"><span>or use your email</span></div>';
-      el.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { b.textContent = 'Opening ' + PROVIDERS[b.dataset.p] + '…'; oauthGo(b.dataset.p); });
-    });
-    $('#clIn').onclick = () => go(false); $('#clUp').onclick = () => go(true);
-    $('#clPw').onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') go(false); };
-    $('#clEmail').onkeydown = e => e.stopPropagation();
     $('#clCfg').onclick = e => { e.preventDefault(); showCloud('setup'); };
+  } else if (!hasToken() || needTap) {
+    box.innerHTML = `${close}<h2>Keep syncing</h2>
+      <p class="hint">Signed in as <b>${esc(CL.acct.email)}</b>. Google asks PCAM to check in every hour and each time you open it — one tap and syncing carries on.</p>
+      <div id="clOauth"><button class="oauth" id="clResume">${GBTN} Continue syncing</button></div>
+      <div class="hint clErr" id="clMsg"></div>
+      <div class="row" style="margin-top:14px"><button id="clOut">Sign out</button></div>`;
+    $('#clResume').onclick = async () => { const msg = $('#clMsg'); msg.textContent = 'Asking Google…'; try { await resumeToken(); showCloud(); } catch (e) { msg.textContent = e.message; } };
+    $('#clOut').onclick = () => { cloudSignOut(); showCloud(); };
   } else {
     const waiting = Object.values(assets).filter(a => a.file && !a.cloud && !a._upSkip).length;
     box.innerHTML = `${close}<h2>Your projects</h2>
-      <div class="hint">Signed in as <b>${esc(CL.sess.email || '')}</b> · ${esc(deviceName())}</div>
+      <div class="hint">Signed in as <b>${esc(CL.acct.email || '')}</b> · ${esc(deviceName())} · saved in Google Drive → PCAM</div>
       <div class="row" style="margin:10px 0"><label style="flex:1">This project<input id="clName" value="${esc(proj.name)}"></label></div>
       <div class="row"><button class="acc" id="clNew">＋ New project</button><button id="clSync">↻ Sync now</button></div>
       <div id="clList" class="hint">Loading…</div>
-      <h3>Clips in the cloud</h3>
+      <h3>Clips in your Drive</h3>
       <label class="chk"><input type="checkbox" id="clMedia" ${cloudMediaOn() ? 'checked' : ''}> Upload my clips so projects open with them on my other devices</label>
-      <div class="usage"><div class="ubar"><i id="clUse" style="width:0"></i></div><span class="hint" id="clUseTxt">Checking your cloud space…</span></div>
-      <div class="hint">${waiting ? `${waiting} clip${waiting > 1 ? 's' : ''} waiting to upload — keep PCAM open.` : 'All clips are uploaded.'} Short clips (under ${Math.round(ORIGINAL_MAX() / 1e6)} MB) go up as they are; longer ones as a small 540p copy (about 10 MB a minute) to edit on your other devices. The device with the original still exports in full quality.</div>
-      <div class="row" style="margin-top:8px"><button class="small" id="clFree" title="Removes cloud clips of projects you haven't opened for 2 weeks">Free up space</button></div>
+      <label class="chk"><input type="checkbox" id="clFull" ${fullQualityUp() ? 'checked' : ''}> Full quality (off = long clips go up as small 540p copies, using less Drive space and data)</label>
+      <div class="usage"><div class="ubar"><i id="clUse" style="width:0"></i></div><span class="hint" id="clUseTxt">Checking your Drive space…</span></div>
+      <div class="hint">${waiting ? `${waiting} clip${waiting > 1 ? 's' : ''} waiting to upload — keep PCAM open.` : 'All clips are uploaded.'}</div>
+      <div class="row" style="margin-top:8px"><button class="small" id="clFree" title="Removes the Drive clips of projects you haven't opened for 2 weeks">Free up space</button></div>
       <div class="row" style="margin-top:14px"><button id="clOut">Sign out</button></div>`;
     $('#clName').onchange = e => { proj.name = e.target.value.trim() || 'My video'; saveProj(); proj.dirty = true; pushProject(); };
     $('#clName').onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') e.target.blur(); };
     $('#clNew').onclick = () => { closeCloud(); newProject(); };
     $('#clSync').onclick = async () => { await pushProject(); await checkRemote(true); fetchCloudMedia(); pumpUploads(); showCloud(); };
     $('#clMedia').onchange = e => { localStorage.setItem('pcam.cloudMedia', e.target.checked ? '1' : '0'); if (e.target.checked) { Object.values(assets).forEach(queueUpload); pumpUploads(); } };
+    $('#clFull').onchange = e => localStorage.setItem('pcam.fullUp', e.target.checked ? '1' : '0');
     $('#clOut').onclick = () => { cloudSignOut(); showCloud(); };
-    $('#clFree').onclick = async () => { if (!confirm('Remove the cloud clips of projects you haven\'t opened for 2 weeks?\n\nThe projects stay, and the clips stay on the devices that have them.')) return; status(await freeCloudSpace().catch(e => 'Cloud: ' + e.message)); showCloud(); };
-    usageCache.t = 0; cloudUsage().then(u => { const el = $('#clUseTxt'); if (!el) return; const pct = Math.min(100, u / (SHARE_MB() * 1e6) * 100); $('#clUse').style.width = pct + '%'; $('#clUse').classList.toggle('full', pct > 90); el.textContent = `${(u / 1e6).toFixed(0)} MB of your ${SHARE_MB()} MB cloud space used`; }).catch(() => { const el = $('#clUseTxt'); if (el) el.textContent = ''; });
+    $('#clFree').onclick = async () => { if (!confirm('Remove the Drive clips of projects you haven\'t opened for 2 weeks?\n\nThe projects stay, and the clips stay on the devices that have them.')) return; status(await freeCloudSpace().catch(e => 'Cloud: ' + e.message)); showCloud(); };
+    usageCache.t = 0;
+    Promise.all([driveQuota(), pcamUsage()]).then(([s, u]) => {
+      const el = $('#clUseTxt'); if (!el) return;
+      const lim = +s.limit || 0, used = +s.usage || 0, pct = lim ? Math.min(100, used / lim * 100) : 0;
+      $('#clUse').style.width = pct + '%'; $('#clUse').classList.toggle('full', pct > 90);
+      el.textContent = `PCAM uses ${fmtMB(u)} · ${lim ? `${fmtMB(Math.max(0, lim - used))} free of ${fmtMB(lim)} in your Google Drive` : 'unlimited Drive space'}`;
+    }).catch(() => { const el = $('#clUseTxt'); if (el) el.textContent = ''; });
     listProjects().then(list => {
       const el = $('#clList'); if (!el) return;
-      if (!list.length) { el.textContent = 'No projects in the cloud yet — this one will be saved automatically.'; return; }
+      if (!list.length) { el.textContent = 'No projects in your Drive yet — this one will be saved automatically.'; return; }
       el.innerHTML = list.map(p => `<div class="clp${p.id === proj.id ? ' on' : ''}" data-id="${p.id}"><div class="clpt"><b>${esc(p.name || 'Untitled')}</b><span>${esc(p.device || '')} · ${ago(Date.parse(p.updated_at))}</span></div>${p.id === proj.id ? '<span class="hint">open</span>' : '<button class="small" data-open>Open</button>'}<button class="small dots" data-del title="Delete project">🗑</button></div>`).join('');
       el.querySelectorAll('.clp').forEach(r => {
         const id = r.dataset.id, o = r.querySelector('[data-open]');
         if (o) o.onclick = () => { closeCloud(); openProject(id).catch(e => status('Cloud: ' + e.message)); };
-        r.querySelector('[data-del]').onclick = async () => { if (!confirm('Delete this project from the cloud? Its uploaded clips are removed too (files on your devices stay).')) return; await deleteProject(id).catch(e => status('Cloud: ' + e.message)); showCloud(); };
+        r.querySelector('[data-del]').onclick = async () => { if (!confirm('Delete this project from your Drive? Its uploaded clips are removed too (files on your devices stay).')) return; await deleteProject(id).catch(e => status('Cloud: ' + e.message)); showCloud(); };
       });
     }).catch(e => { const el = $('#clList'); if (el) el.textContent = 'Could not load projects: ' + e.message; });
   }
@@ -422,16 +470,23 @@ function showCloud(view) {
 const closeCloud = () => $('#cloudBg').classList.remove('on');
 $('#cloudBg').addEventListener('pointerdown', e => { if (e.target.id === 'cloudBg') closeCloud(); });
 addEventListener('keydown', e => { if (e.key === 'Escape' && $('#cloudBg').classList.contains('on')) { e.stopImmediatePropagation(); closeCloud(); } }, true);
-$('#bCloud').onclick = () => { if (needGesture) { needGesture = false; const v = copyEl(); const p = v.play(); if (p && p.catch) p.catch(() => { }); v.pause(); pumpUploads(); return; } showCloud(); };
+$('#bCloud').onclick = async () => {
+  if (needGesture) { needGesture = false; const v = copyEl(); const p = v.play(); if (p && p.catch) p.catch(() => { }); v.pause(); pumpUploads(); return; }
+  if (signedIn() && (!hasToken() || needTap)) { try { await resumeToken(); status('Syncing with your Google Drive.'); return; } catch (e) { /* show the panel with the reason */ } }
+  showCloud();
+};
 CMDS.unshift(
-  [/^(sign in|log in|login|account|sync|cloud|my projects|projects)$/, () => { showCloud(); return 'Opened your account.'; }],
+  [/^(sign in|log in|login|account|sync|cloud|my projects|projects|google drive|drive)$/, () => { showCloud(); return 'Opened your account.'; }],
   [/^new project$/, () => { newProject(); return 'New project.'; }],
 );
 
 /* ---------------- start ---------------- */
+// old Supabase sign-ins from earlier versions are gone
+['pcam.sbSess', 'pcam.sbUrl', 'pcam.sbKey', 'pcam.oauth'].forEach(k => localStorage.removeItem(k));
 cloudBtn();
-oauthReturn().then(r => { if (r === 'error') showCloud(); });
+if (cloudReady()) setTimeout(() => loadGIS().catch(() => { }), 1200);   // ready before anyone taps ☁
 if (signedIn()) setTimeout(() => {
+  if (!hasToken()) { needTap = true; cloudBtn(); return; }
   if (proj.id) checkRemote(true).then(() => fetchCloudMedia());
   else if (S.clips.length || S.texts.length) { proj.id = newId(); saveProj(); pushProject(); }
   else listProjects().then(l => { if (l.length) showCloud(); }).catch(() => { });

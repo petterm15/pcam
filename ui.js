@@ -194,9 +194,10 @@ const GUIDE = [
     </ul>`],
   ['Accounts & sync', `
     <ul>
-      <li><b>☁ Sign in</b> with Google, Facebook or email — the same account on your phone and computer. Projects save to the cloud and pick up changes from your other device.</li>
-      <li>Clips upload too (small ones as they are, longer ones as a light copy), so a project opens ready to edit on the other device. Export full quality on the device that has the originals.</li>
-      <li>Free plan: up to 5 people, 200 MB of cloud clips each. ☁ → <b>Free up space</b> removes cloud clips of projects not opened for 2 weeks.</li>
+      <li><b>☁ Sign in</b> → <b>Continue with Google</b>, with the same Google account on your phone and computer. Projects save to <b>your own Google Drive</b> (a “PCAM” folder) and pick up changes from your other device.</li>
+      <li>Clips upload too, at full quality, so a project opens ready to edit on the other device. Turn off <b>Full quality</b> under ☁ to send long clips as small 540p copies instead (less Drive space and mobile data).</li>
+      <li>Google asks PCAM to check in every hour and each time you open it: when the button says <b>☁ Tap to sync</b>, tap it once.</li>
+      <li>Free Google accounts have 15 GB. ☁ shows how much PCAM uses; <b>Free up space</b> removes the Drive clips of projects not opened for 2 weeks.</li>
     </ul>`],
 ];
 $('#bCloud').insertAdjacentHTML('afterend', '<button id="bGuide" title="How to use PCAM">📖 Guide</button>');
