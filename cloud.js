@@ -35,7 +35,39 @@ async function authCall(path, body) {
   if (!r.ok) { const e = new Error(j.msg || j.error_description || j.message || j.error || 'HTTP ' + r.status); e.status = r.status; throw e; }
   return j;
 }
-function keepSession(j) { setSess({ access: j.access_token, refresh: j.refresh_token, exp: Date.now() / 1000 + (j.expires_in || 3600), email: j.user && j.user.email, uid: j.user && j.user.id }); }
+function keepSession(j) { const u = j.user || {}, md = u.user_metadata || {}; setSess({ access: j.access_token, refresh: j.refresh_token, exp: Date.now() / 1000 + (+j.expires_in || 3600), email: u.email || md.email || md.full_name || md.name || '', uid: u.id }); }
+/* ---------- Google / Facebook: Supabase sends people to the provider and back here with the session in the address ---------- */
+const PROVIDERS = { google: 'Google', facebook: 'Facebook' };
+const FULL_MSG = 'PCAM is full right now — it’s limited to 5 people. Ask the person who invited you.';
+let providersOn = null;   // which buttons Supabase has switched on
+async function loadProviders() {
+  if (providersOn || !cloudReady()) return providersOn;
+  try { const r = await fetch(CL.url() + '/auth/v1/settings', { headers: { apikey: CL.key() } }); const j = await r.json(); providersOn = Object.keys(PROVIDERS).filter(p => j.external && j.external[p]); }
+  catch (e) { providersOn = Object.keys(PROVIDERS); }   // can't tell — show them all
+  return providersOn;
+}
+function appHome() { return location.origin + location.pathname.replace(/[^/]*$/, ''); }
+function oauthGo(p) {
+  try { if (typeof save === 'function') save(); } catch (e) { }
+  localStorage.setItem('pcam.oauth', p);
+  location.href = `${CL.url()}/auth/v1/authorize?provider=${p}&redirect_to=${encodeURIComponent(appHome())}`;
+}
+let oauthMsg = '';
+async function oauthReturn() {
+  const h = new URLSearchParams(location.hash.slice(1)), q = new URLSearchParams(location.search);
+  const err = h.get('error_description') || q.get('error_description') || h.get('error') || q.get('error');
+  if (!h.get('access_token') && !err) return false;
+  const prov = PROVIDERS[localStorage.getItem('pcam.oauth')] || 'that account'; localStorage.removeItem('pcam.oauth');
+  history.replaceState(null, '', location.pathname + location.search.replace(/[?&](error|error_code|error_description)=[^&]*/g, '').replace(/^&/, '?'));
+  if (err) { oauthMsg = /PCAM_FULL|Database error saving new user/i.test(err) ? FULL_MSG : `Couldn't sign in with ${prov}: ${err.replace(/\+/g, ' ')}`; return 'error'; }
+  try {
+    const at = h.get('access_token');
+    const r = await fetch(CL.url() + '/auth/v1/user', { headers: { apikey: CL.key(), Authorization: 'Bearer ' + at } });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    keepSession({ access_token: at, refresh_token: h.get('refresh_token'), expires_in: h.get('expires_in'), user: await r.json() });
+    status(`Signed in with ${prov}.`); afterSignIn(); return true;
+  } catch (e) { oauthMsg = `Couldn't finish signing in with ${prov} (${e.message}). Try again.`; return 'error'; }
+}
 async function cloudSignIn(email, pw) { keepSession(await authCall('token?grant_type=password', { email, password: pw })); afterSignIn(); }
 async function cloudSignUp(email, pw) {
   const j = await authCall('signup', { email, password: pw });
@@ -326,6 +358,8 @@ function showCloud(view) {
   } else if (!signedIn()) {
     box.innerHTML = `${close}<h2>Sign in</h2>
       <p class="hint">Use the same account on your iPhone and your computer — your projects and clips follow you.</p>
+      <div id="clOauth"></div>
+      ${oauthMsg ? `<div class="hint clErr">${esc(oauthMsg)}</div>` : ''}
       <label>Email<input id="clEmail" type="email" autocomplete="email" inputmode="email" value="${esc(localStorage.getItem('pcam.lastEmail') || '')}"></label>
       <label>Password<input id="clPw" type="password" autocomplete="current-password"></label>
       <div class="row"><button class="acc" id="clIn">Sign in</button><button id="clUp">Create account</button></div>
@@ -341,6 +375,12 @@ function showCloud(view) {
         if ($('#cloudBg').classList.contains('on')) showCloud();
       } catch (e) { msg.textContent = up && (/PCAM_FULL|Database error saving new user/i.test(e.message) || e.status === 500) ? 'PCAM is full right now — it’s limited to 5 people. Ask the person who invited you.' : /already registered/i.test(e.message) ? 'That email already has an account — tap Sign in instead.' : /invalid login/i.test(e.message) ? 'Wrong email or password.' : /not confirmed/i.test(e.message) ? 'Confirm your email first (check your inbox), then sign in.' : e.message; }
     };
+    oauthMsg = '';
+    loadProviders().then(list => {
+      const el = $('#clOauth'); if (!el || !list || !list.length) return;
+      el.innerHTML = list.map(p => `<button class="oauth" data-p="${p}">${p === 'google' ? '<b class="gG">G</b>' : '<b class="gF">f</b>'} Continue with ${PROVIDERS[p]}</button>`).join('') + '<div class="orLine"><span>or use your email</span></div>';
+      el.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { b.textContent = 'Opening ' + PROVIDERS[b.dataset.p] + '…'; oauthGo(b.dataset.p); });
+    });
     $('#clIn').onclick = () => go(false); $('#clUp').onclick = () => go(true);
     $('#clPw').onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') go(false); };
     $('#clEmail').onkeydown = e => e.stopPropagation();
@@ -390,6 +430,7 @@ CMDS.unshift(
 
 /* ---------------- start ---------------- */
 cloudBtn();
+oauthReturn().then(r => { if (r === 'error') showCloud(); });
 if (signedIn()) setTimeout(() => {
   if (proj.id) checkRemote(true).then(() => fetchCloudMedia());
   else if (S.clips.length || S.texts.length) { proj.id = newId(); saveProj(); pushProject(); }
