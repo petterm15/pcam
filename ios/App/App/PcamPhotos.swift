@@ -2,6 +2,7 @@ import Foundation
 import Capacitor
 import Photos
 import AVFoundation
+import Vision
 import UIKit
 
 /// Opens PCAM inside the app and adds the native helpers the website can't have.
@@ -204,14 +205,18 @@ public class PcamPhotosPlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func frames(_ call: CAPPluginCall) {
         guard let a = asset(call.getString("id")) else { call.reject("not found"); return }
         let size = CGFloat(call.getInt("size") ?? 96)
+        let classify = call.getBool("classify") ?? false   // step 3: what's in the shot
         var times: [Double] = (call.getArray("times") ?? []).compactMap { v in (v as? NSNumber)?.doubleValue }
         if times.isEmpty { times = [0] }
         if a.mediaType == .image {
             let o = PHImageRequestOptions()
             o.isNetworkAccessAllowed = true; o.deliveryMode = .fastFormat; o.resizeMode = .fast; o.isSynchronous = false
-            PHImageManager.default().requestImage(for: a, targetSize: CGSize(width: size, height: size), contentMode: .aspectFit, options: o) { img, _ in
+            let side = classify ? max(size, 360) : size
+            PHImageManager.default().requestImage(for: a, targetSize: CGSize(width: side, height: side), contentMode: .aspectFit, options: o) { img, _ in
                 let f = img?.cgImage.map { self.jpeg($0) } ?? ""
-                call.resolve(["frames": times.map { _ in f }, "dur": 0])
+                var r: [String: Any] = ["frames": times.map { _ in f }, "dur": 0]
+                if classify, let cg = img?.cgImage { r.merge(self.look(at: cg)) { a, _ in a } }
+                call.resolve(r)
             }
             return
         }
@@ -228,7 +233,14 @@ public class PcamPhotosPlugin: CAPPlugin, CAPBridgedPlugin {
             for t in times {
                 if let cg = try? g.copyCGImage(at: CMTime(seconds: max(0, min(t, a.duration - 0.05)), preferredTimescale: 600), actualTime: nil) { out.append(self.jpeg(cg)) } else { out.append("") }
             }
-            call.resolve(["frames": out, "dur": a.duration])
+            var r: [String: Any] = ["frames": out, "dur": a.duration]
+            if classify {
+                // one bigger frame from the middle of the clip is enough to tell what it shows
+                g.maximumSize = CGSize(width: 360, height: 360)
+                let mid = CMTime(seconds: max(0, a.duration / 2), preferredTimescale: 600)
+                if let cg = try? g.copyCGImage(at: mid, actualTime: nil) { r.merge(self.look(at: cg)) { x, _ in x } }
+            }
+            call.resolve(r)
         }
     }
 
@@ -252,5 +264,34 @@ public class PcamPhotosPlugin: CAPPlugin, CAPBridgedPlugin {
         PHAssetResourceManager.default().writeData(for: r, toFile: url, options: o) { err in
             if let e = err { call.reject("Could not load the clip: \(e.localizedDescription)") } else { done() }
         }
+    }
+
+    // MARK: - step 3: what's in the shot (Apple's on-device Vision — nothing leaves the phone)
+
+    /// → { labels: [[name, confidence]], faces: n, aesthetic?: -1…1, utility?: bool }
+    private func look(at cg: CGImage) -> [String: Any] {
+        let classify = VNClassifyImageRequest()
+        let faces = VNDetectFaceRectanglesRequest()
+        var reqs: [VNRequest] = [classify, faces]
+        var aesthetics: VNRequest?
+        if #available(iOS 18.0, *) {
+            let a = VNCalculateImageAestheticsScoresRequest()
+            reqs.append(a); aesthetics = a
+        }
+        let h = VNImageRequestHandler(cgImage: cg, options: [:])
+        do { try h.perform(reqs) } catch { return [:] }
+        var out: [String: Any] = [:]
+        let labels = (classify.results ?? [])
+            .filter { $0.confidence > 0.12 }
+            .sorted { $0.confidence > $1.confidence }
+            .prefix(20)
+            .map { [$0.identifier, Double($0.confidence)] as [Any] }
+        out["labels"] = Array(labels)
+        out["faces"] = faces.results?.count ?? 0
+        if #available(iOS 18.0, *), let a = aesthetics as? VNCalculateImageAestheticsScoresRequest, let o = a.results?.first {
+            out["aesthetic"] = Double(o.overallScore)
+            out["utility"] = o.isUtility
+        }
+        return out
     }
 }
