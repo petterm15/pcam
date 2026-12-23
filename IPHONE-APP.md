@@ -4,6 +4,14 @@
 
 A website can't do this because Safari only hands over the files you pick. An installed app can ask once for permission to read Photos, and then search it by date, album and content.
 
+## Status
+
+- [x] **Step 1: app shell.** The `ios/` Xcode project (Capacitor 7, Swift Package Manager) has the app icon, a black launch screen and the Photos, camera and microphone permission texts. A native `PcamPhotos` add-on (`ios/App/App/PcamPhotos.swift`) asks for Photos access and counts videos, photos and screenshots by date. ✦ Make a video shows that count inside the app. Every push builds the app on GitHub's Macs (`.github/workflows/ios.yml`).
+- [ ] Step 2: search and load clips straight from Photos
+- [ ] Steps 3–8
+
+**Working on it:** `npm install`, then `npm run ios:sync` (copies the web app into `ios/`). On a Mac, `npm run ios:open` opens Xcode.
+
 ## Approach: wrap the editor PCAM already has, don't rewrite it
 
 - **[Capacitor](https://capacitorjs.com)** puts the PCAM web app inside a real iPhone app. The timeline, effects, export and Make a video all keep working as they are.
