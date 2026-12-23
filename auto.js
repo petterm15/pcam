@@ -621,6 +621,7 @@ CMDS.unshift(
     if (!asks || (!p.type && !p.range && p.source !== 'roll' && !p.album)) return false;
     if (/^(?:make|turn) (?:it|this|the video|the clip|clips?) /.test(t) && !p.range && p.source !== 'roll') return false;   // “make it black and white” stays an effect
     autoOpt = { ...autoOpt, type: p.type || (p.range ? 'recap' : 'highlight'), range: p.range, len: p.len, aspect: p.aspect, title: p.title, mods: p.mods, albums: p.album ? [p.album] : null, albumAsk: p.album, script: p.script ?? autoOpt.script ?? null, voice: p.voice, showScript: true };
+    if (window.nativeRoll && (p.source === 'roll' || p.album)) { autoOpt.nAlbum = null; nativeRoll(); const P0 = AUTO_TYPES[autoOpt.type]; return `${P0.emoji} Searching your camera roll${p.album ? ` (“${p.album}” album)` : ''}${p.range ? ' for clips filmed ' + p.range.label : ''}…`; }
     if (p.album && !isTouch && rollHandle) { openAlbumByName(p.album); return `Looking for your “${p.album}” album…`; }
     if (p.source === 'imported') { const it = Object.values(assets).filter(a => !a.missing && a.type !== 'audio' && a.file).map(a => ({ asset: a, file: a.file })); if (it.length) { runAuto(it); return `Making a ${AUTO_TYPES[autoOpt.type].label.toLowerCase()} video from your imported clips…`; } }
     showAuto();

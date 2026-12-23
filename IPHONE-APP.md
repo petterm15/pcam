@@ -7,7 +7,7 @@ A website can't do this because Safari only hands over the files you pick. An in
 ## Status
 
 - [x] **Step 1: app shell.** The `ios/` Xcode project (Capacitor 7, Swift Package Manager) has the app icon, a black launch screen and the Photos, camera and microphone permission texts. A native `PcamPhotos` add-on (`ios/App/App/PcamPhotos.swift`) asks for Photos access and counts videos, photos and screenshots by date. ✦ Make a video shows that count inside the app. Every push builds the app on GitHub's Macs (`.github/workflows/ios.yml`).
-- [ ] Step 2: search and load clips straight from Photos
+- [x] **Step 2: straight from Photos.** In the app, ✦ Make a video (or typing *"check my camera roll from the 3rd to the 10th and make a bts video"*) searches the whole library by date and/or album. There's no picker. It judges up to 240 clips from tiny frames (sharpness, light, motion, duplicates), skips screenshots and screen recordings, and copies in only the winning clips, downloading them from iCloud if needed. Native: `list`, `albums`, `frames`, `file` in `PcamPhotos.swift`.
 - [ ] Steps 3–8
 
 **Working on it:** `npm install`, then `npm run ios:sync` (copies the web app into `ios/`). On a Mac, `npm run ios:open` opens Xcode.

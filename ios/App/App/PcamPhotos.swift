@@ -1,6 +1,8 @@
 import Foundation
 import Capacitor
 import Photos
+import AVFoundation
+import UIKit
 
 /// Opens PCAM inside the app and adds the native helpers the website can't have.
 class MainViewController: CAPBridgeViewController {
@@ -17,8 +19,16 @@ public class PcamPhotosPlugin: CAPPlugin, CAPBridgedPlugin {
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "access", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "count", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "openSettings", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "openSettings", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "list", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "albums", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "frames", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "file", returnType: CAPPluginReturnPromise)
     ]
+
+    override public func load() {
+        _ = screenSizes   // read the screen size on the main thread, once
+    }
 
     private func name(_ s: PHAuthorizationStatus) -> String {
         switch s {
@@ -75,6 +85,172 @@ public class PcamPhotosPlugin: CAPPlugin, CAPBridgedPlugin {
         DispatchQueue.main.async {
             if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
             call.resolve()
+        }
+    }
+
+    // MARK: - step 2: search the library, look at clips, load the chosen ones
+
+    /// the real moment → wall-time milliseconds, the way the web app stores "when it was filmed"
+    private func wall(_ d: Date) -> Double {
+        return (d.timeIntervalSince1970 + Double(TimeZone.current.secondsFromGMT(for: d))) * 1000
+    }
+
+    /// screen recordings are videos exactly the size of an iPhone screen
+    private lazy var screenSizes: Set<String> = {
+        let b = UIScreen.main.nativeBounds
+        let w = Int(b.width), h = Int(b.height)
+        var s: Set<String> = ["\(w)x\(h)", "\(h)x\(w)"]
+        // common iPhone screen sizes, in case the clip came from another phone
+        for (a, c) in [(1170, 2532), (1179, 2556), (1290, 2796), (1284, 2778), (1125, 2436), (1242, 2688), (828, 1792), (750, 1334), (1080, 2340), (1206, 2622), (1320, 2868)] {
+            s.insert("\(a)x\(c)"); s.insert("\(c)x\(a)")
+        }
+        return s
+    }()
+
+    private func info(_ a: PHAsset) -> [String: Any] {
+        let video = a.mediaType == .video
+        var d: [String: Any] = [
+            "id": a.localIdentifier,
+            "wall": wall(a.creationDate ?? Date()),
+            "video": video,
+            "dur": video ? a.duration : 0,
+            "w": a.pixelWidth, "h": a.pixelHeight,
+            "fav": a.isFavorite
+        ]
+        if a.mediaSubtypes.contains(.photoScreenshot) { d["screenshot"] = true }
+        if video && screenSizes.contains("\(a.pixelWidth)x\(a.pixelHeight)") { d["screen"] = true }
+        if a.mediaSubtypes.contains(.videoHighFrameRate) { d["slomo"] = true }
+        if a.mediaSubtypes.contains(.videoTimelapse) { d["timelapse"] = true }
+        return d
+    }
+
+    private func collection(named name: String) -> PHAssetCollection? {
+        let want = name.lowercased().trimmingCharacters(in: .whitespaces)
+        var exact: PHAssetCollection?, part: PHAssetCollection?
+        for type in [PHAssetCollectionType.album, .smartAlbum] {
+            PHAssetCollection.fetchAssetCollections(with: type, subtype: .any, options: nil).enumerateObjects { c, _, stop in
+                let t = (c.localizedTitle ?? "").lowercased()
+                if t == want { exact = c; stop.pointee = true }
+                else if part == nil && !t.isEmpty && (t.contains(want) || want.contains(t)) { part = c }
+            }
+            if exact != nil { break }
+        }
+        return exact ?? part
+    }
+
+    /// { from?: ms, to?: ms, album?: name, limit?: n } → { items: [...], album?: name, total }
+    @objc func list(_ call: CAPPluginCall) {
+        let from = call.getDouble("from"), to = call.getDouble("to"), albumName = call.getString("album")
+        let limit = call.getInt("limit") ?? 4000
+        DispatchQueue.global(qos: .userInitiated).async {
+            let o = PHFetchOptions()
+            var preds: [NSPredicate] = [NSPredicate(format: "mediaType == %d OR mediaType == %d", PHAssetMediaType.video.rawValue, PHAssetMediaType.image.rawValue)]
+            if let f = from { preds.append(NSPredicate(format: "creationDate >= %@", self.date(f) as NSDate)) }
+            if let t = to { preds.append(NSPredicate(format: "creationDate <= %@", self.date(t) as NSDate)) }
+            o.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: preds)
+            o.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: true)]
+            var found: PHAssetCollection?
+            let result: PHFetchResult<PHAsset>
+            if let n = albumName {
+                guard let c = self.collection(named: n) else {
+                    call.resolve(["items": [], "total": 0, "noAlbum": n])
+                    return
+                }
+                found = c
+                result = PHAsset.fetchAssets(in: c, options: o)
+            } else {
+                o.includeAssetSourceTypes = [.typeUserLibrary, .typeCloudShared, .typeiTunesSynced]
+                result = PHAsset.fetchAssets(with: o)
+            }
+            var items: [[String: Any]] = []
+            // spread evenly when there are more than the limit
+            let n = result.count, step = max(1, Int(ceil(Double(n) / Double(max(1, limit)))))
+            var i = 0
+            while i < n { items.append(self.info(result.object(at: i))); i += step }
+            var r: [String: Any] = ["items": items, "total": n]
+            if let c = found { r["album"] = c.localizedTitle ?? "" }
+            call.resolve(r)
+        }
+    }
+
+    /// → { albums: [{ name, count }] } — your own albums first, then Favourites, Selfies…
+    @objc func albums(_ call: CAPPluginCall) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            var out: [[String: Any]] = []
+            let o = PHFetchOptions()
+            o.predicate = NSPredicate(format: "mediaType == %d OR mediaType == %d", PHAssetMediaType.video.rawValue, PHAssetMediaType.image.rawValue)
+            let skip: Set<PHAssetCollectionSubtype> = [.smartAlbumAllHidden, .smartAlbumRecentlyAdded, .smartAlbumUserLibrary, .smartAlbumScreenshots]
+            for type in [PHAssetCollectionType.album, .smartAlbum] {
+                PHAssetCollection.fetchAssetCollections(with: type, subtype: .any, options: nil).enumerateObjects { c, _, _ in
+                    if skip.contains(c.assetCollectionSubtype) { return }
+                    let n = PHAsset.fetchAssets(in: c, options: o).count
+                    if n > 0, let t = c.localizedTitle { out.append(["name": t, "count": n, "smart": type == .smartAlbum]) }
+                }
+            }
+            call.resolve(["albums": out])
+        }
+    }
+
+    private func asset(_ id: String?) -> PHAsset? {
+        guard let id = id else { return nil }
+        return PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject
+    }
+
+    private func jpeg(_ img: CGImage) -> String {
+        return UIImage(cgImage: img).jpegData(compressionQuality: 0.7)?.base64EncodedString() ?? ""
+    }
+
+    /// small frames to judge a clip without loading it: { id, times: [s], size } → { frames: [base64 jpeg | ""], dur }
+    @objc func frames(_ call: CAPPluginCall) {
+        guard let a = asset(call.getString("id")) else { call.reject("not found"); return }
+        let size = CGFloat(call.getInt("size") ?? 96)
+        var times: [Double] = (call.getArray("times") ?? []).compactMap { v in (v as? NSNumber)?.doubleValue }
+        if times.isEmpty { times = [0] }
+        if a.mediaType == .image {
+            let o = PHImageRequestOptions()
+            o.isNetworkAccessAllowed = true; o.deliveryMode = .fastFormat; o.resizeMode = .fast; o.isSynchronous = false
+            PHImageManager.default().requestImage(for: a, targetSize: CGSize(width: size, height: size), contentMode: .aspectFit, options: o) { img, _ in
+                let f = img?.cgImage.map { self.jpeg($0) } ?? ""
+                call.resolve(["frames": times.map { _ in f }, "dur": 0])
+            }
+            return
+        }
+        let o = PHVideoRequestOptions()
+        o.isNetworkAccessAllowed = true; o.deliveryMode = .fastFormat
+        PHImageManager.default().requestAVAsset(forVideo: a, options: o) { av, _, _ in
+            guard let av = av else { call.resolve(["frames": times.map { _ in "" }, "dur": a.duration]); return }
+            let g = AVAssetImageGenerator(asset: av)
+            g.appliesPreferredTrackTransform = true
+            g.maximumSize = CGSize(width: size, height: size)
+            g.requestedTimeToleranceBefore = CMTime(seconds: 0.05, preferredTimescale: 600)
+            g.requestedTimeToleranceAfter = CMTime(seconds: 0.05, preferredTimescale: 600)
+            var out: [String] = []
+            for t in times {
+                if let cg = try? g.copyCGImage(at: CMTime(seconds: max(0, min(t, a.duration - 0.05)), preferredTimescale: 600), actualTime: nil) { out.append(self.jpeg(cg)) } else { out.append("") }
+            }
+            call.resolve(["frames": out, "dur": a.duration])
+        }
+    }
+
+    /// the full original, copied to a temporary file the web app can read: { id } → { path, name, size, type }
+    @objc func file(_ call: CAPPluginCall) {
+        guard let a = asset(call.getString("id")) else { call.reject("not found"); return }
+        let res = PHAssetResource.assetResources(for: a)
+        let want: [PHAssetResourceType] = a.mediaType == .video ? [.fullSizeVideo, .video] : [.fullSizePhoto, .photo]
+        guard let r = want.compactMap({ t in res.first { $0.type == t } }).first ?? res.first else { call.reject("no file"); return }
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("pcam-photos", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let safe = a.localIdentifier.replacingOccurrences(of: "/", with: "_")
+        let url = dir.appendingPathComponent(safe + "-" + r.originalFilename)
+        let done = {
+            let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.intValue ?? 0
+            call.resolve(["path": url.absoluteString, "name": r.originalFilename, "size": size, "type": r.uniformTypeIdentifier])
+        }
+        if FileManager.default.fileExists(atPath: url.path) { done(); return }
+        let o = PHAssetResourceRequestOptions()
+        o.isNetworkAccessAllowed = true   // clips kept in iCloud download here
+        PHAssetResourceManager.default().writeData(for: r, toFile: url, options: o) { err in
+            if let e = err { call.reject("Could not load the clip: \(e.localizedDescription)") } else { done() }
         }
     }
 }
