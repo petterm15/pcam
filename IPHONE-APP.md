@@ -1,0 +1,51 @@
+# PCAM for iPhone — plan
+
+**Goal:** you type *"check my camera roll from Mon 3rd to Mon 10th and make a BTS video"* and PCAM searches the whole library itself. You don't pick any clips. It understands what's in each shot, edits the video and saves it back to Photos.
+
+A website can't do this because Safari only hands over the files you pick. An installed app can ask once for permission to read Photos, and then search it by date, album and content.
+
+## Approach: wrap the editor PCAM already has, don't rewrite it
+
+- **[Capacitor](https://capacitorjs.com)** puts the PCAM web app inside a real iPhone app. The timeline, effects, export and Make a video all keep working as they are.
+- A small **native add-on in Swift** gives the editor what websites can't have:
+
+| Feature | Apple framework | What it gives PCAM |
+|---|---|---|
+| Search the camera roll by date | PhotoKit (`PHAsset` fetch by `creationDate`) | Every clip from 3rd–10th, in about a second, with no picking |
+| Albums by name | PhotoKit (`PHAssetCollection`) | "make a trip video from my Japan album" works exactly |
+| Leave out junk | PhotoKit media subtypes + Screenshots / Screen Recordings albums | Screenshots, screen recordings and other non-camera items are known for sure, not guessed |
+| Understand what's in each shot | Vision (`VNClassifyImageRequest`, faces; aesthetics score on iOS 18+) | Labels like *people, camera, stage, food, beach, document*. For a BTS video it favours crew, cameras, lights and sets, and skips receipts and memes |
+| Fast previews | `PHImageManager` thumbnails | Checks hundreds of clips from small frames; only the chosen clips are loaded in full |
+| iCloud clips | `PHAssetResourceManager` (network allowed) | Downloads only the clips it picked, with progress |
+| Save the result | `PHPhotoLibrary` | The finished video goes straight into Photos |
+
+Everything runs **on the phone**. Clips are never uploaded for analysis, and Apple's Vision models are free.
+
+**One thing to watch:** Google doesn't allow its sign-in page inside apps that show a website this way. Drive sync needs Google's native sign-in (the GoogleSignIn SDK). The Drive code itself stays the same.
+
+## Steps
+
+1. **App shell (1 session).** Capacitor project in `ios/`, app icon and name, and the text iPhone shows when it asks for Photos access. The editor runs in the app.
+2. **Photos add-on (1–2 sessions).** Native functions:
+   - `listByDate(from, to)` and `listAlbum(name)`, returning ids, dates, length, kind (camera / screenshot / screen recording / live photo / slo-mo) and location.
+   - `thumb(id)` and `file(id)`.
+   - Make a video calls these when it runs inside the app and keeps the current picker on the website.
+3. **Content check (1 session).** Vision labels and faces on 2–3 frames per clip, plus a score for each video type. For example, BTS likes *camera, tripod, lighting, people, stage*; gym likes *gym, weights*; travel likes *landmark, beach, street*. This score is added to the sharpness, light and motion score PCAM uses today.
+4. **Save and share (½ session).** Export goes to Photos; the share sheet covers TikTok and Instagram.
+5. **Google sign-in (½ session).** Native sign-in, then the same Drive sync.
+6. **Build in the cloud (1 session).** GitHub Actions on a Mac runner builds the app and sends it to **TestFlight**, so you don't need your own Mac. This is free for a public repo.
+7. **Test with friends.** TestFlight takes up to 100 testers without App Store review.
+8. **App Store (optional).** Privacy labels, screenshots, then review.
+
+## What you need
+
+- **Apple Developer Program:** $99/year, in your name. It's needed for TestFlight and the App Store.
+- **An App Store Connect API key**, added as a secret on the GitHub repo, so the cloud build can sign the app and upload it. You don't paste it to Claude.
+- **No Mac needed** if you use the cloud build. A Mac with Xcode makes fixing problems faster, but it's optional.
+- **Your iPhone** with TestFlight, for testing. I can't run iOS here, so every build gets its first real test on your phone.
+
+## What stays the same
+
+- The website keeps working on any phone or computer. The app is an extra, not a replacement.
+- It's the same code. Fixes and new features go to both, and only the Photos add-on is iPhone-only.
+- Projects still sync through Google Drive between the app, the website and your laptop.
