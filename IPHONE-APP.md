@@ -8,7 +8,8 @@ A website can't do this because Safari only hands over the files you pick. An in
 
 - [x] **Step 1: app shell.** The `ios/` Xcode project (Capacitor 7, Swift Package Manager) has the app icon, a black launch screen and the Photos, camera and microphone permission texts. A native `PcamPhotos` add-on (`ios/App/App/PcamPhotos.swift`) asks for Photos access and counts videos, photos and screenshots by date. ✦ Make a video shows that count inside the app. Every push builds the app on GitHub's Macs (`.github/workflows/ios.yml`).
 - [x] **Step 2: straight from Photos.** In the app, ✦ Make a video (or typing *"check my camera roll from the 3rd to the 10th and make a bts video"*) searches the whole library by date and/or album. There's no picker. It judges up to 240 clips from tiny frames (sharpness, light, motion, duplicates), skips screenshots and screen recordings, and copies in only the winning clips, downloading them from iCloud if needed. Native: `list`, `albums`, `frames`, `file` in `PcamPhotos.swift`.
-- [ ] Steps 3–8
+- [x] **Step 3: what's in each shot.** Apple's on-device Vision labels a frame of each clip (people, camera, stage, food, document…), counts faces, and on iOS 18+ gives an aesthetics score with a "utility shot" flag. Each video style has things it likes (BTS: crew, cameras, lights, stages, mics; travel: landmarks, beaches, cities; gym: weights…). Off-topic shots such as documents, receipts and utility photos are skipped. The result says what the chosen shots show.
+- [ ] Steps 4–8
 
 **Working on it:** `npm install`, then `npm run ios:sync` (copies the web app into `ios/`). On a Mac, `npm run ios:open` opens Xcode.
 

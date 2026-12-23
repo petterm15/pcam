@@ -33,23 +33,26 @@ if (isNativeApp && PcamPhotos) {
   const ncv = document.createElement('canvas'); ncv.width = GW; ncv.height = GH; const ng = ncv.getContext('2d', { willReadFrequently: true });
   const b64gray = async b64 => { if (!b64) return null; try { const bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); const bm = await createImageBitmap(new Blob([u], { type: 'image/jpeg' })); const g = grayOf(ng, bm); bm.close && bm.close(); return g; } catch (e) { return null; } };
   const nCache = new Map();
+  // step 3: what Apple's Vision saw in the clip
+  const lookOf = fr => ({ labels: fr.labels || null, faces: fr.faces || 0, aesthetic: fr.aesthetic ?? null, utility: fr.utility ?? null });
   async function nativeScan(f, points) {
     if (nCache.has(f.nid)) return nCache.get(f.nid);
     const d = f.ndur || 0, still = !/^video/.test(f.type);
     let r;
     try {
       if (still || d < 1.2) {
-        const fr = await PcamPhotos.frames({ id: f.nid, times: [still ? 0 : d / 2], size: 96 }), g = await b64gray(fr.frames[0]);
+        const fr = await PcamPhotos.frames({ id: f.nid, times: [still ? 0 : d / 2], size: 96, classify: true }), g = await b64gray(fr.frames[0]);
         r = g ? { dur: still ? 3 : d, sig: sigOf(g), moments: [{ t: 0, motion: still ? .12 : .1, ...frameStats(g) }] } : { dur: d, sig: null, moments: [{ t: 0, motion: .1, light: .5, sharp: .05 }] };
+        Object.assign(r, lookOf(fr));
       } else {
         const ts = []; for (let i = 0; i < points; i++) { const t = Math.max(.35, d * (i + .5) / points - .5); ts.push(t, t + .25); }
-        const fr = await PcamPhotos.frames({ id: f.nid, times: ts, size: 96 }), moments = []; let sig = null;
+        const fr = await PcamPhotos.frames({ id: f.nid, times: ts, size: 96, classify: true }), moments = []; let sig = null;
         for (let i = 0; i < points; i++) {
           const a = await b64gray(fr.frames[i * 2]), b = await b64gray(fr.frames[i * 2 + 1]); if (!a || !b) continue;
           if (!sig) sig = sigOf(a); let diff = 0; for (let k = 0; k < GN; k++) diff += Math.abs(a[k] - b[k]);
           moments.push({ t: ts[i * 2], motion: diff / GN, ...frameStats(a) });
         }
-        r = { dur: d, sig, moments: moments.length ? moments : [{ t: Math.max(0, d / 2 - 1), motion: .15, light: .5, sharp: .05 }] };
+        r = { dur: d, sig, moments: moments.length ? moments : [{ t: Math.max(0, d / 2 - 1), motion: .15, light: .5, sharp: .05 }], ...lookOf(fr) };
       }
     } catch (e) { console.warn('frames', e); r = { dur: d, sig: null, moments: [{ t: Math.max(0, d / 2 - 1), motion: .15, light: .5, sharp: .05 }] }; }
     nCache.set(f.nid, r); return r;

@@ -397,12 +397,38 @@ function momentScore(m, pick, sharpMax = .12) {
   const sh = m.sharp != null ? Math.min(1, m.sharp / sharpMax) * .2 : .1;   // blurry shots score lower
   return mo + sh - dark;
 }
+// what's in the shot (iPhone app: Apple's on-device Vision labels) → does it suit this kind of video?
+const SHOT_LIKES = {
+  bts: /people|adult|crowd|camera|camcorder|tripod|light|lamp|spotlight|stage|studio|film|cinema|theater|microphone|headphones|equipment|cable|costume|makeup|monitor|screen|director|crew|clapper|set/,
+  dayinlife: /people|adult|food|drink|coffee|street|car|interior|home|kitchen|desk|computer|sky|outdoor|dog|cat|plant|shop|cafe/,
+  travel: /landmark|beach|mountain|sky|ocean|sea|lake|water|street|city|cityscape|architecture|building|airplane|airport|train|nature|sunset|sunrise|landscape|boat|hiking|bridge|monument|temple|castle|harbor|forest|desert|snow/,
+  recap: /people|adult|crowd|food|sky|outdoor|street|city|stage|party|celebration/,
+  highlight: /people|crowd|sport|stage|concert|party|celebration|sky|sunset|car|dancing|skateboard|surfing|beach/,
+  cinematic: /sky|sunset|sunrise|landscape|city|cityscape|street|nature|ocean|sea|light|night|fog|mountain|architecture|rain/,
+  vlog: /people|adult|face|street|food|drink|car|interior|city|cafe/,
+  routine: /bathroom|bedroom|kitchen|coffee|food|cosmetic|makeup|mirror|bed|clothing|shoe|interior|breakfast|tea|skincare/,
+  photodump: /people|adult|food|drink|sky|outdoor|sunset|beach|city|street|party|dog|cat|flower|nature/,
+  event: /crowd|people|party|celebration|cake|birthday|concert|stage|wedding|balloon|dancing|festival|fireworks|candle|decoration|light/,
+  gym: /gym|exercise|weight|dumbbell|barbell|fitness|sport|athlete|treadmill|yoga|bicycle|running|kettlebell|boxing/,
+};
+const SHOT_JUNK = /document|text|receipt|paper|printed|handwriting|whiteboard|menu|screenshot|qr|barcode|chart|diagram|ceiling|floor|carpet|keyboard|label|sign|envelope|invoice|ticket/;
+const FACE_TYPES = /vlog|dayinlife|event|bts|routine|photodump/;
+function contentScore(scan, type) {
+  if (!scan || !scan.labels) return { score: 0 };
+  const likes = SHOT_LIKES[type] || SHOT_LIKES.recap; let like = 0, junk = 0; const hits = [];
+  for (const [name, c] of scan.labels) { const n = name.toLowerCase().replace(/_/g, ' '); if (likes.test(n)) { like += c; if (c > .25) hits.push(n); } else if (SHOT_JUNK.test(n)) junk += c; }
+  let score = Math.min(1, like) * .35 - Math.min(1, junk) * .5 + (scan.faces && FACE_TYPES.test(type) ? .08 : 0) + (scan.aesthetic != null ? scan.aesthetic * .1 : 0);
+  const unfit = scan.utility === true || (junk >= .5 && like < .2);
+  if (unfit) score -= .5;
+  return { score, unfit, hits };
+}
 // out of many clips: the best ones, no near-duplicates, spread across the days
-function mineBest(cands, want, pick) {
+function mineBest(cands, want, pick, type) {
   const sharpMax = Math.max(.02, ...cands.flatMap(x => x.scan.moments.map(m => m.sharp || 0))) * .8;
   for (const x of cands) {
     x.best = x.scan.moments.reduce((p, q) => momentScore(q, pick, sharpMax) > momentScore(p, pick, sharpMax) ? q : p);
-    x.score = momentScore(x.best, pick, sharpMax) - (x.scan.dur && x.scan.dur < 1 ? .3 : 0);
+    x.fit = contentScore(x.scan, type);
+    x.score = momentScore(x.best, pick, sharpMax) - (x.scan.dur && x.scan.dur < 1 ? .3 : 0) + x.fit.score;
   }
   const days = new Map(); cands.forEach(x => days.set(Math.floor(x.wall / 864e5), 0));
   const cap = days.size > 1 ? Math.ceil(want / days.size) + 1 : Infinity, out = [];
@@ -456,7 +482,7 @@ async function buildAuto(items, opts = {}) {
     }
   }
   // not filmed on a camera: screenshots and screen recordings don't belong in a recap
-  const skip = { screenshot: 0, screen: 0, dark: 0, tiny: 0, dup: 0 };
+  const skip = { screenshot: 0, screen: 0, dark: 0, tiny: 0, dup: 0, junk: 0 };
   { const keep = pool.filter(x => { if (x.asset || (x.kind !== 'screenshot' && x.kind !== 'screen')) return true; skip[x.kind]++; return false; }); if (keep.length) pool = keep; else skip.screenshot = skip.screen = 0; }
   if (o.albums && o.albums.length && pool.some(x => x.album != null)) { const inA = pool.filter(x => o.albums.includes(x.album)); if (inA.length) pool = inA; }
   pool.sort((a, b) => a.wall - b.wall || natKey(a.file.name).localeCompare(natKey(b.file.name)));
@@ -473,9 +499,9 @@ async function buildAuto(items, opts = {}) {
       cands[k].scan = await quickScan(cands[k], pts); seen.push(cands[k]);
     }
     busyStop(false);
-    const usable = seen.filter(x => { const m = x.scan.moments; if (m.length && m.every(q => q.light < .07)) { skip.dark++; return false; } if (x.scan.dur && x.scan.dur < .8 && !isImgFile(x.file)) { skip.tiny++; return false; } return true; });
-    if (usable.length >= Math.min(want, 3)) seen.splice(0, seen.length, ...usable); else skip.dark = skip.tiny = 0;
-    chosen = mineBest(seen.length >= want ? seen : seen.concat(cands.filter(x => !seen.includes(x)).slice(0, want - seen.length).map(x => ({ ...x, scan: { dur: 0, sig: null, moments: [{ t: 1, motion: .1, light: .5 }] } }))), want, P.pick);
+    const usable = seen.filter(x => { if (contentScore(x.scan, o.type).unfit) { skip.junk++; return false; } const m = x.scan.moments; if (m.length && m.every(q => q.light < .07)) { skip.dark++; return false; } if (x.scan.dur && x.scan.dur < .8 && !isImgFile(x.file)) { skip.tiny++; return false; } return true; });
+    if (usable.length >= Math.min(want, 3)) seen.splice(0, seen.length, ...usable); else skip.dark = skip.tiny = skip.junk = 0;
+    chosen = mineBest(seen.length >= want ? seen : seen.concat(cands.filter(x => !seen.includes(x)).slice(0, want - seen.length).map(x => ({ ...x, scan: { dur: 0, sig: null, moments: [{ t: 1, motion: .1, light: .5 }] } }))), want, P.pick, o.type);
   }
   const loaded = [];
   for (let k = 0; k < chosen.length; k++) {
@@ -574,9 +600,12 @@ function assemble(picked, o, P, L, info) {
   const n = picked.length, secs = Math.round(t);
   const days = new Set(picked.map(x => Math.floor(x.wall / 864e5))).size;
   const short = secs < L * .75 ? ` You had enough footage for ${secs}s of the ${L}s asked for — pick more clips (or a longer date range) for a longer one.` : '';
-  const sk = info.skip || {}, skips = [sk.screenshot && `${sk.screenshot} screenshot${sk.screenshot > 1 ? 's' : ''}`, sk.screen && `${sk.screen} screen recording${sk.screen > 1 ? 's' : ''}`, sk.dark && `${sk.dark} dark/pocket clip${sk.dark > 1 ? 's' : ''}`, sk.tiny && `${sk.tiny} too-short clip${sk.tiny > 1 ? 's' : ''}`, sk.dup && `${sk.dup} near-duplicate${sk.dup > 1 ? 's' : ''}`].filter(Boolean);
+  const sk = info.skip || {}, skips = [sk.screenshot && `${sk.screenshot} screenshot${sk.screenshot > 1 ? 's' : ''}`, sk.screen && `${sk.screen} screen recording${sk.screen > 1 ? 's' : ''}`, sk.dark && `${sk.dark} dark/pocket clip${sk.dark > 1 ? 's' : ''}`, sk.tiny && `${sk.tiny} too-short clip${sk.tiny > 1 ? 's' : ''}`, sk.dup && `${sk.dup} near-duplicate${sk.dup > 1 ? 's' : ''}`, sk.junk && `${sk.junk} off-topic shot${sk.junk > 1 ? 's' : ''} (documents, receipts…)`].filter(Boolean);
   const how = info.from > n ? ` Checked ${info.from} clip${info.from > 1 ? 's' : ''}${o.range && info.known && info.inRange < info.from ? ` — ${info.inRange} from your dates` : ''}${skips.length ? `; skipped ${skips.join(', ')}` : ''}; used the best ${n}.` : '';
-  return `✦ Made a ${secs}s ${P.label.toLowerCase()} video from ${n} clip${n > 1 ? 's' : ''}${o.range && info.known ? ` filmed ${o.range.label}` : ''}${days > 1 && info.known ? ` (${days} days)` : ''}. Play it! Type “remix” for a different cut, “make it 30 seconds”, or Undo to go back.${how}` + (!info.known && info.from > 1 ? ' (Your phone didn\'t share filming dates, so clips are in the order you picked them.)' : '') + short;
+  const seen2 = {}; picked.forEach(x => (x.fit && x.fit.hits || []).forEach(h => seen2[h] = (seen2[h] || 0) + 1));
+  const shows = Object.entries(seen2).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([h]) => h);
+  const showTxt = shows.length ? ` Picked shots with ${shows.join(', ')}.` : '';
+  return `✦ Made a ${secs}s ${P.label.toLowerCase()} video from ${n} clip${n > 1 ? 's' : ''}${o.range && info.known ? ` filmed ${o.range.label}` : ''}${days > 1 && info.known ? ` (${days} days)` : ''}. Play it! Type “remix” for a different cut, “make it 30 seconds”, or Undo to go back.${how}${showTxt}` + (!info.known && info.from > 1 ? ' (Your phone didn\'t share filming dates, so clips are in the order you picked them.)' : '') + short;
 }
 const voiceSecs = sc => sc.split('\n').map(x => x.trim()).filter(Boolean).reduce((n, l) => n + l.split(/\s+/).length / 2.6 + .25, 0);
 function autoText(preset, text, start, end, extra) {
