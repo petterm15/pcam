@@ -464,7 +464,8 @@ function syncMedia(seekOnly) {
   activeClip = c.id;
   if (!seekOnly && playing && a.el.paused) a.el.play().catch(() => {});
 }
-let lastTick = 0;
+let lastTick = 0, needDraw = true, lastDrawT = 0;
+const markDraw = () => { needDraw = true; };
 function tick(now) {
   if (playing) {
     const c = clipAt(T); const a = c && assets[c.asset];
@@ -485,7 +486,8 @@ function tick(now) {
     autoscroll();
   }
   lastTick = now;
-  draw();
+  // only repaint when something changed (playing, editing, scrubbing) — repainting a still frame 60×/s made phones lag
+  if (playing || needDraw || exporting || now - lastDrawT > 1000) { needDraw = false; lastDrawT = now; draw(); }
   requestAnimationFrame(tick);
 }
 function play() {

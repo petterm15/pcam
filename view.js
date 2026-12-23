@@ -194,7 +194,7 @@ document.body.insertAdjacentHTML('beforeend', '<button id="tlJump" title="Jump t
 const tlVisible = () => { const r = $('#timeline').getBoundingClientRect(); return r.top < innerHeight - 60; };
 function tlJumpUpd() { const b = $('#tlJump'); if (!bigPv || theaterOn) { b.style.display = 'none'; return; } b.style.display = ''; b.textContent = tlVisible() ? '▴ Preview' : '▾ Timeline'; }
 $('#tlJump').onclick = () => { if (tlVisible()) scrollTo({ top: 0, behavior: 'smooth' }); else { const r = $('#timeline').getBoundingClientRect(); scrollTo({ top: scrollY + r.bottom - innerHeight, behavior: 'smooth' }); } };
-addEventListener('scroll', tlJumpUpd, { passive: true });
+let tlJumpRaf = 0; addEventListener('scroll', () => { if (!tlJumpRaf) tlJumpRaf = requestAnimationFrame(() => { tlJumpRaf = 0; tlJumpUpd(); }); }, { passive: true });
 addEventListener('resize', () => { if (bigPv && mobileL()) document.documentElement.style.setProperty('--pvH', bigFitH() + 'px'); tlJumpUpd(); });
 $('#pullBar span').textContent = pullLabel();
 $('#pullBar').addEventListener('pointerdown', e => {

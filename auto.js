@@ -126,13 +126,18 @@ function parseAuto(raw) {
   const range = parseRange(t.replace(/\b\d+(?:\.\d+)?\s*-?\s*(?:s|secs?|seconds?|m|mins?|minutes?)\b/g, ' '));
   const len = parseLength(t);
   const aspect = /youtube|landscape|horizontal|16:9|widescreen/.test(t) ? '16:9' : /square|1:1/.test(t) ? '1:1' : /4:5|instagram post|feed post/.test(t) ? '4:5' : /tiktok|reels?|shorts|vertical|9:16|story/.test(t) ? '9:16' : null;
-  const q = raw.match(/["“”']([^"“”']{2,60})["“”']/) || raw.match(/\b(?:called|titled|named)\s+(.{2,60})$/i);
+  const am = raw.match(/["“']([^"“”']{1,50})["”']\s+album/i) || raw.match(/\balbum\s+(?:called|named)?\s*["“']([^"“”']{1,50})["”']/i) || raw.match(/\b(?:from|in|use|using|with|of)\s+(?:my|the)\s+([a-z0-9][\w '&-]{0,40}?)\s+album\b/i) || raw.match(/\balbum\s+(?:called|named)\s+([\w '&-]{1,40}?)(?=$|\s+(?:from|for|and|with|into|as)\b|[,.])/i);
+  const album = am ? am[1].trim() : null;
+  const rest = album ? raw.replace(am[0], ' ') : raw;
+  const q = rest.match(/["“”']([^"“”']{2,60})["“”']/) || rest.match(/\b(?:called|titled|named)\s+(.{2,60})$/i);
   let title = q ? q[1].trim() : null;
   if (!title && type === 'event') { const e = EVENT_TITLES.find(([k]) => t.includes(k)); if (e) title = e[1]; }
   if (!title && type === 'routine') title = /night/.test(t) ? 'my night routine' : /grwm|get ready/.test(t) ? 'get ready with me' : null;
   const source = /camera ?roll|photo library|my photos|gallery|my phone|my videos|my footage|(?:search|look through|go through) my/.test(t) ? 'roll' : /imported|my clips|these clips|the clips i/.test(t) ? 'imported' : null;
   const mods = [/cinematic|film look|moody/.test(t) && type !== 'cinematic' && 'cine', /black and white|b ?& ?w|monochrome/.test(t) && 'mono', /vintage|vhs|retro|camcorder|old school/.test(t) && 'vhs'].filter(Boolean);
-  return { type, range, len, aspect, title, source, mods };
+  const useScript = /\b(?:with|using|use|from|read(?:ing)?|follow(?:ing)?)\s+(?:my|the)\s+script\b|\bscript\b/.test(t);
+  const voice = /voice ?over|ai voice|narrat|read (?:it )?out|read my script/.test(t);
+  return { type, range, len, aspect, title, source: album ? source || 'roll' : source, mods, album, script: useScript || voice ? (S.script || '').trim() || null : null, voice };
 }
 
 /* ---------------- dates the clips were filmed ---------------- */
@@ -203,19 +208,28 @@ function showAuto(opt) {
       <label>Length<select id="auLen">${[15, 20, 30, 45, 60, 90, 120, 180].map(s => `<option value="${s}" ${s === len ? 'selected' : ''}>${s < 60 ? s + ' sec' : s / 60 + ' min'}</option>`).join('')}${[15, 20, 30, 45, 60, 90, 120, 180].includes(len) ? '' : `<option value="${len}" selected>${len} sec</option>`}</select></label>
       <label>Shape<select id="auAsp">${Object.keys(ASPECTS).map(k => `<option ${k === asp ? 'selected' : ''}>${k}</option>`).join('')}</select></label>
     </div>
+    ${albumHtml(o)}
+    <h3>Script <span class="hint" style="text-transform:none;letter-spacing:0;font-weight:400">— optional, one line per caption</span></h3>
+    <textarea id="auScript" rows="3" placeholder="e.g.&#10;Day one on set&#10;We shot until sunrise&#10;Wrap party">${esc(o.script ?? S.script ?? '')}</textarea>
+    <div class="auChk"><label class="chk"><input type="checkbox" id="auShow" ${o.showScript !== false ? 'checked' : ''}> Show the lines on screen</label><label class="chk"><input type="checkbox" id="auVoice" ${o.voice ? 'checked' : ''}> 🔊 Read it out (AI voice)</label></div>
     <details ${o.title || autoSong ? 'open' : ''}><summary>Title and song (optional)</summary>
     <label>Title on screen<input id="auTitle" placeholder="${esc(P.title || 'none')}" value="${esc(o.title || '')}"></label>
     <div class="row" style="margin-top:8px"><button class="small" id="auSong">♪ ${autoSong ? esc(autoSong.name.slice(0, 28)) : 'Add a song'}</button>${autoSong ? '<button class="small" id="auSongX" title="No song">✕</button>' : ''}</div></details>
     <div class="auGo">
-      <button class="acc" id="auRoll">📷 Choose from camera roll</button>
-      ${isTouch ? '' : '<button id="auDir">📁 Choose a folder</button>'}
+      ${folderPending ? `<button class="acc" id="auPend">✦ Make it from ${pendingItems().length} clips</button>` : ''}
+      <button class="${folderPending ? '' : 'acc'}" id="auRoll">📷 Choose from camera roll${isTouch ? ' or an album' : ''}</button>
+      ${isTouch ? '' : `<button id="auDir">📁 ${rollHandle ? 'Choose a different folder' : 'Choose a folder (your albums)'}</button>`}
       ${have ? `<button id="auHave">Use my ${have} imported clip${have > 1 ? 's' : ''}</button>` : ''}
     </div>
-    <div class="hint auTip">${isTouch ? 'iPhone: Photos opens — tap <b>Select</b> and slide your finger across that week (or pick an album). ' : 'Pick the clips or the folder they are in (e.g. your phone\'s DCIM folder or an SD card). '}PCAM checks the date each one was filmed and only uses the ones from your dates. Your clips stay on your device.</div>`;
-  const keep = () => { autoOpt.len = +$('#auLen').value; autoOpt.aspect = $('#auAsp').value; autoOpt.title = $('#auTitle').value.trim() || null; const f = dOut($('#auFrom').value), t = dOut($('#auTo').value, true); autoOpt.range = f || t ? { from: f ?? dayStart(1990, 0, 1), to: t ?? dayEnd(...todayParts()), label: rangeLabel(f ?? t, t ?? dayEnd(...todayParts())) } : null; };
+    <div class="hint auTip">${isTouch ? `iPhone: Photos opens — tap <b>Select</b> and slide your finger across that week. <b>A whole album:</b> tap <b>Albums</b> → ${o.albumAsk ? '“' + esc(o.albumAsk) + '”' : 'your album'} → <b>Select</b> → slide across them all. Pick as many as you like — PCAM mines the best ones. ` : 'Pick the clips, or the folder your albums are in (each sub-folder is an album — e.g. a Photos export, your phone\'s DCIM folder or an SD card). PCAM remembers it. '}PCAM checks the date each one was filmed and only uses the ones from your dates. Your clips stay on your device.</div>`;
+  const keep = () => { autoOpt.script = $('#auScript').value.trim() || null; autoOpt.showScript = $('#auShow').checked; autoOpt.voice = $('#auVoice').checked; autoOpt.len = +$('#auLen').value; autoOpt.aspect = $('#auAsp').value; autoOpt.title = $('#auTitle').value.trim() || null; const f = dOut($('#auFrom').value), t = dOut($('#auTo').value, true); autoOpt.range = f || t ? { from: f ?? dayStart(1990, 0, 1), to: t ?? dayEnd(...todayParts()), label: rangeLabel(f ?? t, t ?? dayEnd(...todayParts())) } : null; };
   box.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { keep(); const lenWasDefault = autoOpt.len === AUTO_TYPES[autoOpt.type].len; autoOpt.type = b.dataset.t; if (lenWasDefault) autoOpt.len = null; showAuto(); });
   box.querySelectorAll('[data-q]').forEach(b => b.onclick = () => { const r = quickRanges()[+b.dataset.q][1]; $('#auFrom').value = r ? dIn(r[0]) : ''; $('#auTo').value = r ? dIn(r[1]) : ''; });
-  box.querySelectorAll('input,select').forEach(i => i.addEventListener('keydown', e => e.stopPropagation()));
+  box.querySelectorAll('input,select,textarea').forEach(i => i.addEventListener('keydown', e => e.stopPropagation()));
+  box.querySelectorAll('[data-al]').forEach(b => b.onclick = () => { keep(); const n = b.dataset.al, cur = new Set(autoOpt.albums || []); if (n === '*') cur.clear(); else cur.has(n) ? cur.delete(n) : cur.add(n); autoOpt.albums = cur.size ? [...cur] : null; showAuto(); });
+  if ($('#auPend')) $('#auPend').onclick = () => { keep(); const it = pendingItems(); folderPending = null; closeAuto(); runAuto(it); };
+  if ($('#auAlbums')) $('#auAlbums').onclick = async () => { keep(); if (await rollPermission(true)) { await listAlbums(); showAuto(); } };
+  if ($('#auUseAlbums')) $('#auUseAlbums').onclick = async () => { keep(); if (!(await rollPermission(true))) return; closeAuto(); busy('Looking through your albums…'); const it = await walkFolder(rollHandle, autoOpt.albums); busy(false); if (!it.length) return status('No videos or photos in those albums.'); runAuto(it); };
   $('#auX').onclick = closeAuto;
   $('#auSong').onclick = () => { keep(); $('#autoSongIn').click(); };
   if ($('#auSongX')) $('#auSongX').onclick = () => { keep(); autoSong = null; showAuto(); };
@@ -228,24 +242,72 @@ $('#autoBg').addEventListener('pointerdown', e => { if (e.target.id === 'autoBg'
 addEventListener('keydown', e => { if (e.key === 'Escape' && $('#autoBg').classList.contains('on')) { e.stopImmediatePropagation(); closeAuto(); } }, true);
 $('#autoSongIn').onchange = e => { autoSong = e.target.files[0] || null; e.target.value = ''; showAuto(); };
 $('#autoFiles').onchange = e => { const fs = [...e.target.files]; if (!fs.length) return; closeAuto(); runAuto(fs.map(file => ({ file }))); };
-$('#autoDir').onchange = e => { const fs = [...e.target.files].filter(f => isMediaName(f.name)); if (!fs.length) return status('No videos or photos in that folder.'); closeAuto(); runAuto(fs.map(file => ({ file }))); };
+$('#autoDir').onchange = e => {
+  const fs = [...e.target.files].filter(f => isMediaName(f.name)); if (!fs.length) return status('No videos or photos in that folder.');
+  gotFolder(fs.map(file => { const parts = (file.webkitRelativePath || '').split('/'); return { file, album: parts.length > 2 ? parts[1] : '' }; }), (fs[0].webkitRelativePath || '').split('/')[0]);
+};
+/* albums = the sub-folders of your photos folder; on a computer PCAM remembers that folder */
+let rollHandle = null, rollAlbums = null, folderPending = null;
+const kvDb = () => new Promise((res, rej) => { const r = indexedDB.open('pcam-auto', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+const kv = (mode, fn) => kvDb().then(d => new Promise((res, rej) => { const t = d.transaction('kv', mode), q = fn(t.objectStore('kv')); t.oncomplete = () => res(q && q.result); t.onerror = () => rej(t.error); }));
+if (window.showDirectoryPicker) kv('readonly', st => st.get('roll')).then(h => { if (h) rollHandle = h; }).catch(() => { });
+async function rollPermission(ask) {
+  if (!rollHandle) return false;
+  try { if ((await rollHandle.queryPermission({ mode: 'read' })) === 'granted') return true; return ask && (await rollHandle.requestPermission({ mode: 'read' })) === 'granted'; } catch (e) { return false; }
+}
+async function listAlbums() {
+  rollAlbums = [];
+  try { for await (const h of rollHandle.values()) if (h.kind === 'directory' && !h.name.startsWith('.')) rollAlbums.push(h.name); } catch (e) { console.warn(e); }
+  rollAlbums.sort((a, b) => natKey(a).localeCompare(natKey(b)));
+  return rollAlbums;
+}
+async function walkFolder(dir, only) {
+  const out = [];
+  async function walk(d, depth, album) {
+    for await (const h of d.values()) {
+      if (h.name.startsWith('.')) continue;
+      if (h.kind === 'directory') { if (depth === 0 && only && only.length && !only.includes(h.name)) continue; if (depth < 5) await walk(h, depth + 1, depth === 0 ? h.name : album); }
+      else if (isMediaName(h.name) && (!only || !only.length || depth > 0)) { try { out.push({ file: await h.getFile(), album }); } catch (e) { } }
+      if (out.length > 5000) return;
+    }
+  }
+  try { await walk(dir, 0, ''); } catch (e) { console.warn(e); }
+  return out;
+}
+const albumMatch = (name, list) => { const n = name.toLowerCase().trim(); return list.find(a => a.toLowerCase() === n) || list.find(a => a.toLowerCase().includes(n)) || list.find(a => n.includes(a.toLowerCase())); };
+async function openAlbumByName(name) {
+  if (!(await rollPermission(false))) { autoOpt.albums = null; showAuto(); status(`Tap “Show albums” to let PCAM open your photos folder, then pick “${name}”.`); return; }
+  const list = await listAlbums(), hit = albumMatch(name, list);
+  if (!hit) { autoOpt.albums = null; showAuto(); status(`No album called “${name}” in ${rollHandle.name} — your albums: ${list.slice(0, 12).join(', ') || 'none'}.`); return; }
+  autoOpt.albums = [hit]; busy(`Opening “${hit}”…`);
+  const it = await walkFolder(rollHandle, [hit]); busy(false);
+  if (!it.length) return status(`“${hit}” has no videos or photos.`);
+  runAuto(it);
+}
+function gotFolder(items, rootName) {
+  const albums = new Set(items.map(x => x.album).filter(Boolean));
+  if (autoOpt.albumAsk && albums.size) { const hit = albumMatch(autoOpt.albumAsk, [...albums]); if (hit) { autoOpt.albums = [hit]; closeAuto(); return runAuto(items.filter(x => x.album === hit)); } }
+  if (albums.size > 1) { folderPending = { items, root: rootName }; autoOpt.albums = null; showAuto(); status(`${albums.size} albums in “${rootName}” — pick the ones to use (or all), then ✦ Make it.`); return; }
+  closeAuto(); runAuto(items);
+}
+const pendingItems = () => { const f = folderPending; if (!f) return []; const al = autoOpt.albums; return al && al.length ? f.items.filter(x => al.includes(x.album)) : f.items; };
+function albumHtml(o) {
+  const chips = (names, counts) => `<div class="auTypes auAlb"><button class="small ${!(o.albums && o.albums.length) ? 'on' : ''}" data-al="*">All</button>${names.map(n => `<button class="small ${o.albums && o.albums.includes(n) ? 'on' : ''}" data-al="${esc(n)}">${esc(n)}${counts ? ` <span class="hint">${counts.get(n)}</span>` : ''}</button>`).join('')}</div>`;
+  if (folderPending) {
+    const cnt = new Map(); folderPending.items.forEach(x => cnt.set(x.album || '(loose files)', (cnt.get(x.album || '(loose files)') || 0) + 1));
+    return `<h3>Albums in “${esc(folderPending.root || 'your folder')}”</h3>${chips([...cnt.keys()].filter(n => n !== '(loose files)'), cnt)}`;
+  }
+  if (isTouch || !rollHandle) return '';
+  if (!rollAlbums) return `<h3>Your albums</h3><button class="small" id="auAlbums">📁 Show albums in “${esc(rollHandle.name)}”</button>`;
+  return `<h3>Your albums <span class="hint" style="text-transform:none;letter-spacing:0;font-weight:400">— in “${esc(rollHandle.name)}”</span></h3>${chips(rollAlbums)}<div class="auGo" style="margin-top:8px"><button class="acc" id="auUseAlbums">✦ Make it from ${o.albums && o.albums.length ? o.albums.length === 1 ? '“' + esc(o.albums[0]) + '”' : o.albums.length + ' albums' : 'all albums'}</button></div>`;
+}
 async function pickFolder() {
   if (!window.showDirectoryPicker) { $('#autoDir').value = ''; return $('#autoDir').click(); }
   let dir; try { dir = await showDirectoryPicker({ id: 'pcam-roll', mode: 'read' }); } catch (e) { return; }
-  closeAuto(); busy('Looking through the folder…');
-  const files = [];
-  async function walk(d, depth) {
-    for await (const h of d.values()) {
-      if (h.name.startsWith('.')) continue;
-      if (h.kind === 'directory' && depth < 5) await walk(h, depth + 1);
-      else if (h.kind === 'file' && isMediaName(h.name)) { try { files.push(await h.getFile()); } catch (e) { } }
-      if (files.length > 5000) return;
-    }
-  }
-  try { await walk(dir, 0); } catch (e) { console.warn(e); }
-  busy(false);
-  if (!files.length) return status('No videos or photos in that folder.');
-  runAuto(files.map(file => ({ file })));
+  rollHandle = dir; rollAlbums = null; kv('readwrite', st => st.put(dir, 'roll')).catch(() => { });
+  busy('Looking through the folder…'); const items = await walkFolder(dir); busy(false);
+  if (!items.length) return status('No videos or photos in that folder.');
+  gotFolder(items, dir.name);
 }
 
 /* ---------------- choosing the moments ---------------- */
@@ -263,34 +325,98 @@ function importQuiet(f) {
     const iv = setInterval(() => { if (a.thumb && a.duration) { clearInterval(iv); res(a); } else if (Date.now() - t0 > lim) { clearInterval(iv); res(a.duration ? a : null); } }, 150);
   });
 }
-// how lively each part of a video is: compare frames a quarter second apart
-async function scanMoments(a, points = 4) {
-  const d = a.duration || 0; if (a.type !== 'video' || d < 1.2) return [{ t: 0, motion: .3, light: .5 }];
-  const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = a.url;
-  const cv = document.createElement('canvas'); cv.width = 32; cv.height = 18; const g = cv.getContext('2d', { willReadFrequently: true });
+// look at a clip quickly: how lively, how bright and how sharp each part is (frames a quarter second apart)
+const GW = 48, GH = 27, GN = GW * GH;
+function grayOf(g, src, w, h) { g.drawImage(src, 0, 0, w || GW, h || GH); const px = g.getImageData(0, 0, GW, GH).data, out = new Float32Array(GN); for (let i = 0; i < GN; i++) out[i] = (px[i * 4] + px[i * 4 + 1] + px[i * 4 + 2]) / 765; return out; }
+function frameStats(f) {
+  let light = 0, sharp = 0;
+  for (let y = 1; y < GH - 1; y++) for (let x = 1; x < GW - 1; x++) { const i = y * GW + x; sharp += Math.abs(4 * f[i] - f[i - 1] - f[i + 1] - f[i - GW] - f[i + GW]); }
+  for (let i = 0; i < GN; i++) light += f[i];
+  return { light: light / GN, sharp: sharp / ((GW - 2) * (GH - 2)) };
+}
+const sigOf = f => { const o = new Float32Array(32); for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) o[Math.min(3, y * 4 / GH | 0) * 8 + Math.min(7, x * 8 / GW | 0)] += f[y * GW + x] / (GN / 32); return o; };
+const sigDist = (a, b) => { if (!a || !b) return 1; let d = 0; for (let i = 0; i < 32; i++) d += Math.abs(a[i] - b[i]); return d / 32; };
+async function scanURL(url, points = 4, dur) {
+  const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = url;
+  const cv = document.createElement('canvas'); cv.width = GW; cv.height = GH; const g = cv.getContext('2d', { willReadFrequently: true });
+  let d = dur || 0;
   const grab = t => new Promise(res => {
-    let done = false; const fin = ok => { if (done) return; done = true; if (!ok) return res(null); try { g.drawImage(v, 0, 0, 32, 18); const px = g.getImageData(0, 0, 32, 18).data, out = new Float32Array(576); for (let i = 0; i < 576; i++) out[i] = (px[i * 4] + px[i * 4 + 1] + px[i * 4 + 2]) / 765; res(out); } catch (e) { res(null); } };
+    let done = false; const fin = ok => { if (done) return; done = true; if (!ok) return res(null); try { res(grayOf(g, v)); } catch (e) { res(null); } };
     v.addEventListener('seeked', () => fin(true), { once: true }); setTimeout(() => fin(false), 1500);
-    try { v.currentTime = Math.min(t, d - .05); } catch (e) { fin(false); }
+    try { v.currentTime = Math.max(0, Math.min(t, d - .05)); } catch (e) { fin(false); }
   });
+  const flat = t => ({ dur: d, sig: null, moments: [{ t, motion: .15, light: .5, sharp: .05 }] });
   try {
-    await new Promise((res, rej) => { v.onloadeddata = res; v.onerror = rej; setTimeout(res, 4000); });
-    const out = [];
+    await new Promise((res, rej) => { v.onloadeddata = res; v.onerror = () => rej(new Error('cannot read')); setTimeout(res, 5000); });
+    if (!d) d = isFinite(v.duration) ? v.duration : 0;
+    if (!d || !v.videoWidth) return flat(0);
+    if (d < 1.2) { const f = await grab(d / 2); return f ? { dur: d, sig: sigOf(f), moments: [{ t: 0, motion: .1, ...frameStats(f) }] } : flat(0); }
+    const out = []; let sig = null;
     for (let i = 0; i < points; i++) {
       const t = Math.max(.35, d * (i + .5) / points - .5);
       const f1 = await grab(t), f2 = await grab(t + .25);
       if (!f1 || !f2) continue;
-      let diff = 0, light = 0; for (let k = 0; k < 576; k++) { diff += Math.abs(f1[k] - f2[k]); light += f1[k]; }
-      out.push({ t, motion: diff / 576, light: light / 576 });
+      if (!sig) sig = sigOf(f1);
+      let diff = 0; for (let k = 0; k < GN; k++) diff += Math.abs(f1[k] - f2[k]);
+      out.push({ t, motion: diff / GN, ...frameStats(f1) });
     }
-    return out.length ? out : [{ t: Math.max(0, d / 2 - 1), motion: .2, light: .5 }];
-  } catch (e) { return [{ t: Math.max(0, d / 2 - 1), motion: .2, light: .5 }]; }
+    return out.length ? { dur: d, sig, moments: out } : flat(Math.max(0, d / 2 - 1));
+  } catch (e) { return flat(Math.max(0, d / 2 - 1)); }
   finally { v.removeAttribute('src'); v.load(); }
 }
-function momentScore(m, pick) {
-  const dark = m.light < .12 ? .6 : m.light > .93 ? .3 : 0;
+async function scanImage(file) {
+  try {
+    const bm = await createImageBitmap(file, { resizeWidth: GW, resizeHeight: GH });
+    const cv = document.createElement('canvas'); cv.width = GW; cv.height = GH; const g = cv.getContext('2d', { willReadFrequently: true });
+    const f = grayOf(g, bm); bm.close && bm.close();
+    return { dur: 3, sig: sigOf(f), moments: [{ t: 0, motion: .12, ...frameStats(f) }] };
+  } catch (e) { return { dur: 3, sig: null, moments: [{ t: 0, motion: .12, light: .5, sharp: .05 }] }; }
+}
+const isImgFile = f => (f.type || '').startsWith('image') || /\.(jpe?g|png|webp|hei[cf]|avif)$/i.test(f.name);
+const scanCache = new Map();   // name|size|date → scan, so a remix doesn't look again
+async function quickScan(it, points) {
+  const k = it.file.name + '|' + it.file.size + '|' + it.file.lastModified;
+  if (scanCache.has(k)) return scanCache.get(k);
+  let r;
+  if (isImgFile(it.file)) r = await scanImage(it.file);
+  else { const u = URL.createObjectURL(it.file); try { r = await scanURL(u, points); } finally { URL.revokeObjectURL(u); } }
+  scanCache.set(k, r); return r;
+}
+async function scanMoments(a, points = 4) {
+  if (a.type !== 'video') return [{ t: 0, motion: .12, light: .5, sharp: .05 }];
+  return (await scanURL(a.url, points, a.duration)).moments;
+}
+function momentScore(m, pick, sharpMax = .12) {
+  const dark = m.light < .12 ? .6 : m.light < .2 ? .2 : m.light > .93 ? .3 : 0;
   const mo = pick === 'steady' ? .25 - Math.abs(m.motion - .03) * 4 : pick === 'even' ? .2 : Math.min(m.motion, .25);
-  return mo - dark;
+  const sh = m.sharp != null ? Math.min(1, m.sharp / sharpMax) * .2 : .1;   // blurry shots score lower
+  return mo + sh - dark;
+}
+// out of many clips: the best ones, no near-duplicates, spread across the days
+function mineBest(cands, want, pick) {
+  const sharpMax = Math.max(.02, ...cands.flatMap(x => x.scan.moments.map(m => m.sharp || 0))) * .8;
+  for (const x of cands) {
+    x.best = x.scan.moments.reduce((p, q) => momentScore(q, pick, sharpMax) > momentScore(p, pick, sharpMax) ? q : p);
+    x.score = momentScore(x.best, pick, sharpMax) - (x.scan.dur && x.scan.dur < 1 ? .3 : 0);
+  }
+  const days = new Map(); cands.forEach(x => days.set(Math.floor(x.wall / 864e5), 0));
+  const cap = days.size > 1 ? Math.ceil(want / days.size) + 1 : Infinity, out = [];
+  const dup = x => out.some(y => sigDist(x.scan.sig, y.scan.sig) < .035 && Math.abs(x.wall - y.wall) < 9e5);
+  const ranked = cands.slice().sort((a, b) => b.score - a.score);
+  for (const pass of [0, 1]) for (const x of ranked) {
+    if (out.length >= want) break;
+    if (out.includes(x) || dup(x)) continue;
+    const dk = Math.floor(x.wall / 864e5);
+    if (pass === 0 && days.get(dk) >= cap) continue;
+    out.push(x); days.set(dk, days.get(dk) + 1);
+  }
+  return out.sort((a, b) => a.wall - b.wall);
+}
+let autoStop = false;
+function busyStop(on) {
+  let b = $('#auStop');
+  if (!on) { if (b) b.remove(); return; }
+  if (!b) { $('#busy').insertAdjacentHTML('beforeend', '<button id="auStop" class="small" style="margin-left:12px">Use the best so far</button>'); b = $('#auStop'); b.onclick = () => { autoStop = true; b.textContent = 'Finishing…'; }; }
 }
 
 /* ---------------- build ---------------- */
@@ -303,7 +429,9 @@ async function runAuto(items) {
   finally { autoBusy = false; busy(false); }
 }
 async function buildAuto(items, opts = {}) {
-  const o = { ...autoOpt }, P = AUTO_TYPES[o.type] || AUTO_TYPES.highlight, L = o.len || P.len;
+  const o = { ...autoOpt }, P = AUTO_TYPES[o.type] || AUTO_TYPES.highlight;
+  let L = o.len || P.len;
+  if (o.script && o.voice) L = Math.max(L, Math.ceil(voiceSecs(o.script)) + 2);    // long enough for the voiceover
   // 1. when was each one filmed?
   busy(`Reading the dates of ${items.length} clip${items.length > 1 ? 's' : ''}…`);
   let i = 0;
@@ -320,10 +448,23 @@ async function buildAuto(items, opts = {}) {
       else pool = items;
     }
   }
+  if (o.albums && o.albums.length && pool.some(x => x.album != null)) { const inA = pool.filter(x => o.albums.includes(x.album)); if (inA.length) pool = inA; }
   pool.sort((a, b) => a.wall - b.wall || natKey(a.file.name).localeCompare(natKey(b.file.name)));
-  // 2. how many clips do we need? load about twice that, spread across the days
-  const avg = (P.seg[0] + P.seg[1]) / 2, need = Math.max(3, Math.round(L / avg)), want = Math.min(pool.length, Math.max(need + 2, Math.ceil(need * 1.6)), 70);
-  const chosen = spread(pool, want, opts.seed);
+  // 2. how many clips do we need?
+  const avg = (P.seg[0] + P.seg[1]) / 2, need = Math.max(3, Math.round(L / avg)), want = Math.min(pool.length, Math.max(need + 2, Math.ceil(need * 1.4)), 70);
+  // 3. lots of clips (a whole album): look at each one quickly and keep the best — sharp, bright enough, lively, no repeats
+  let chosen = pool;
+  if (pool.length > want) {
+    const cands = spread(pool, Math.min(pool.length, 240), opts.seed), pts = cands.length > 120 ? 2 : 3;
+    autoStop = false; busyStop(true);
+    const seen = [];
+    for (let k = 0; k < cands.length && !autoStop; k++) {
+      busy(`Finding your best clips… ${k + 1}/${cands.length}`); busyStop(true);
+      cands[k].scan = await quickScan(cands[k], pts); seen.push(cands[k]);
+    }
+    busyStop(false);
+    chosen = mineBest(seen.length >= want ? seen : seen.concat(cands.filter(x => !seen.includes(x)).slice(0, want - seen.length).map(x => ({ ...x, scan: { dur: 0, sig: null, moments: [{ t: 1, motion: .1, light: .5 }] } }))), want, P.pick);
+  }
   const loaded = [];
   for (let k = 0; k < chosen.length; k++) {
     busy(`Opening clips… ${k + 1}/${chosen.length}`);
@@ -334,7 +475,7 @@ async function buildAuto(items, opts = {}) {
   // 3. find the best moment in each
   for (let k = 0; k < loaded.length; k++) {
     busy(`Watching your clips for the best moments… ${k + 1}/${loaded.length}`);
-    const x = loaded[k]; x.moments = x.asset._moments || (x.asset._moments = await scanMoments(x.asset));
+    const x = loaded[k]; x.moments = x.asset._moments || (x.asset._moments = x.scan && x.scan.moments.length > 1 && x.asset.type === 'video' ? x.scan.moments : await scanMoments(x.asset));
     x.best = x.moments.reduce((p, q) => momentScore(q, P.pick) + (opts.seed ? Math.random() * .04 : 0) > momentScore(p, P.pick) ? q : p);
     x.score = momentScore(x.best, P.pick);
   }
@@ -409,11 +550,17 @@ function assemble(picked, o, P, L, info) {
     }
   }
   done();
+  if (o.script) {
+    S.script = o.script; const si = $('#scriptIn'); if (si) { si.value = o.script; if (typeof updateScriptStats === 'function') updateScriptStats(); }
+    if (o.showScript !== false) { scriptToText(); renderAll(); save(); }
+    if (o.voice && !info.remix) { S.clips.forEach(c => c.volume = Math.min(c.volume, .25)); seek(0); setTimeout(() => speakScript(), 50); }
+  }
   const n = picked.length, secs = Math.round(t);
   const days = new Set(picked.map(x => Math.floor(x.wall / 864e5))).size;
   const short = secs < L * .75 ? ` You had enough footage for ${secs}s of the ${L}s asked for — pick more clips (or a longer date range) for a longer one.` : '';
   return `✦ Made a ${secs}s ${P.label.toLowerCase()} video from ${n} clip${n > 1 ? 's' : ''}${o.range && info.known ? ` filmed ${o.range.label}` : ''}${days > 1 && info.known ? ` (${days} days)` : ''}. Play it! Type “remix” for a different cut, “make it 30 seconds”, or Undo to go back.` + (!info.known && info.from > 1 ? ' (Your phone didn\'t share filming dates, so clips are in the order you picked them.)' : '') + short;
 }
+const voiceSecs = sc => sc.split('\n').map(x => x.trim()).filter(Boolean).reduce((n, l) => n + l.split(/\s+/).length / 2.6 + .25, 0);
 function autoText(preset, text, start, end, extra) {
   const p = TEXT_PRESETS[preset] || {};
   return { ...TEXT_DEFAULT, ...p, id: uid(), preset, text, start: +start.toFixed(3), end: +Math.max(start + .5, end).toFixed(3), autoEdit: true, ...extra };
@@ -453,12 +600,14 @@ CMDS.unshift(
   [/.+/, (m, t, raw) => {
     const p = parseAuto(raw);
     const asks = (p.source === 'roll') || (MAKE_RE.test(t) && (p.type || (p.range && VIDEO_RE.test(t)) || (VIDEO_RE.test(t) && /camera roll|photos|clips from|footage from/.test(t))));
-    if (!asks || (!p.type && !p.range && p.source !== 'roll')) return false;
+    if (!asks || (!p.type && !p.range && p.source !== 'roll' && !p.album)) return false;
     if (/^(?:make|turn) (?:it|this|the video|the clip|clips?) /.test(t) && !p.range && p.source !== 'roll') return false;   // “make it black and white” stays an effect
-    autoOpt = { type: p.type || (p.range ? 'recap' : 'highlight'), range: p.range, len: p.len, aspect: p.aspect, title: p.title, mods: p.mods };
+    autoOpt = { ...autoOpt, type: p.type || (p.range ? 'recap' : 'highlight'), range: p.range, len: p.len, aspect: p.aspect, title: p.title, mods: p.mods, albums: p.album ? [p.album] : null, albumAsk: p.album, script: p.script ?? autoOpt.script ?? null, voice: p.voice, showScript: true };
+    if (p.album && !isTouch && rollHandle) { openAlbumByName(p.album); return `Looking for your “${p.album}” album…`; }
     if (p.source === 'imported') { const it = Object.values(assets).filter(a => !a.missing && a.type !== 'audio' && a.file).map(a => ({ asset: a, file: a.file })); if (it.length) { runAuto(it); return `Making a ${AUTO_TYPES[autoOpt.type].label.toLowerCase()} video from your imported clips…`; } }
     showAuto();
     const P = AUTO_TYPES[autoOpt.type];
+    if (p.album) return `${P.emoji} ${P.label} from your “${p.album}” album — ${isTouch ? 'tap 📷, then Albums → ' + p.album + ' → Select and slide across them all.' : 'tap 📁 and choose the folder with your albums.'}`;
     return `${P.emoji} ${P.label}${p.mods.length ? ' (' + p.mods.map(m => ({ cine: 'cinematic', mono: 'black & white', vhs: 'vintage' })[m]).join(', ') + ')' : ''}${p.range ? ', filmed ' + p.range.label : ''}${p.len ? `, ${p.len}s` : ''} — tap 📷 Choose from camera roll${isTouch ? '' : ' (or a folder)'} and PCAM does the rest.`;
   }],
 );

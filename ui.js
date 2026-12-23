@@ -139,6 +139,10 @@ const GUIDE = [
   ['Colour & effects', `
     <ul>
       <li><b>✦ Make a video</b> (next to the command box): pick a style — Day in my life, BTS recap, Trip, Week/month recap, Highlights, Cinematic, Vlog, Routine/GRWM, Photo dump, Event, Gym — and the dates, then choose clips from your camera roll (or a folder). PCAM reads when each clip was filmed, keeps the ones from your dates, picks the liveliest moments and edits them in order, with day labels or time stamps. Or type it: <i>“make a bts recap from 1 Dec to 7 Dec”</i>, <i>“search my camera roll and make a day in my life”</i>, <i>“30 second highlight reel from last week”</i>. Then “remix”, “make it 30 seconds” or “make it cinematic”.</li>
+      <li><b>Albums &amp; best clips:</b> pick a whole album — on iPhone tap 📷 → <b>Albums</b> → your album → <b>Select</b> → slide across them all; on a computer tap 📁 and choose the folder your albums are in (each sub-folder is an album; PCAM remembers it, so you can type “make a trip video from my Japan album”). Pick hundreds — PCAM quickly checks each one and keeps the best: sharp, bright enough, lively, no near-duplicates, every day covered. Tap <i>Use the best so far</i> to stop early.</li>
+      <li><b>Script in Make a video:</b> type lines in the Script box — they go on screen across the video, and tick <i>Read it out</i> for an AI voiceover.</li>
+      <li><b>📝 Script tab (phone):</b> under the timeline — the script box on its own, big enough to type in.</li>
+
       <li><b>☑ Select</b> (timeline bar, or Select next to “In your video”): tap clips to highlight several, or <b>Select all</b> (Ctrl/⌘+A), then <b>🗑 Delete</b>. <b>☑ Select files</b> above your imported clips does the same for files.</li>
       <li><b>📋 Copy edits / Paste edits</b> (like Photos): copy a clip's look, colour, framing and effects, then tap other clips to paste, or Paste to all clips. <b>Choose edits…</b> picks which parts.</li>
       <li><b>Looks</b> (B&W, Warm film, Tokyo night…), exposure, contrast, saturation, temperature, tint, fade.</li>
