@@ -12,3 +12,6 @@ document.addEventListener('visibilitychange', markDraw);
 if (document.fonts) document.fonts.addEventListener('loadingdone', markDraw);
 // media finishing a seek or loading a frame
 document.addEventListener('seeked', markDraw, true); document.addEventListener('loadeddata', markDraw, true);
+// phone: the preview takes over vertical drags only while you're editing something on it (a text/layer is selected, or it's zoomed in)
+const pvEditUpd = () => document.body.classList.toggle('pvEdit', !!(sel && (sel.kind === 'text' || sel.kind === 'layer')) || (typeof vz !== 'undefined' && vz > 1));
+for (const n of ['renderInspector', 'renderAll', 'applyZoom']) { const f = window[n]; if (typeof f === 'function') window[n] = function () { const r = f.apply(this, arguments); pvEditUpd(); return r; }; }
