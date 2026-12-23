@@ -9,7 +9,7 @@ on:
 jobs:
   build:
     name: Build for iPhone (simulator, unsigned)
-    runs-on: macos-15
+    runs-on: macos-15-intel   # Apple-chip Macs keep running out of capacity
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
