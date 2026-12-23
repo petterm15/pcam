@@ -123,7 +123,7 @@ function parseLength(t) {
 function parseAuto(raw) {
   const t = raw.toLowerCase();
   const type = (AUTO_WORDS.find(([, r]) => r.test(t)) || [null])[0];
-  const range = parseRange(t.replace(/\b\d+(?:\.\d+)?\s*-?\s*(?:s|secs?|seconds?|m|mins?|minutes?)\b/g, ' '));
+  const range = parseRange(t.replace(/\b(?:mon|tue|tues|wed|wednes|thu|thur|thurs|fri|sat|satur|sun)(?:day)?\s+(?:the\s+)?(?=\d{1,2}(?:st|nd|rd|th)\b)/g, 'the ').replace(/\b\d+(?:\.\d+)?\s*-?\s*(?:s|secs?|seconds?|m|mins?|minutes?)\b/g, ' '));
   const len = parseLength(t);
   const aspect = /youtube|landscape|horizontal|16:9|widescreen/.test(t) ? '16:9' : /square|1:1/.test(t) ? '1:1' : /4:5|instagram post|feed post/.test(t) ? '4:5' : /tiktok|reels?|shorts|vertical|9:16|story/.test(t) ? '9:16' : null;
   const am = raw.match(/["“']([^"“”']{1,50})["”']\s+album/i) || raw.match(/\balbum\s+(?:called|named)?\s*["“']([^"“”']{1,50})["”']/i) || raw.match(/\b(?:from|in|use|using|with|of)\s+(?:my|the)\s+([a-z0-9][\w '&-]{0,40}?)\s+album\b/i) || raw.match(/\balbum\s+(?:called|named)\s+([\w '&-]{1,40}?)(?=$|\s+(?:from|for|and|with|into|as)\b|[,.])/i);
@@ -152,23 +152,28 @@ async function qtDate(f) {
     if (size < 8) break;
     if (type === 'moov') {
       const buf = await f.slice(pos, pos + Math.min(size, 16e6)).arrayBuffer(), s = latin1(buf);
+      // filmed on a camera (iPhone/Android write make + model) or a screen recording (Apple keys but no camera)
+      // iPhone camera clips are .MOV with make/model; screen recordings are .MP4 with Apple keys but no camera or location
+      const kind = /com\.apple\.quicktime\.(?:make|model)|com\.android\.(?:manufacturer|model)|manufacturer/i.test(s) ? 'camera' : /\.mp4$/i.test(f.name) && /com\.apple\.quicktime\./.test(s) && !/location\.ISO6709|\+\d\d\.\d+[+-]\d{3}\.\d+/.test(s) ? 'screen' : null;
       // Apple / Android write the local date and time it was filmed, e.g. 2026-12-01T09:31:22+0000
       const iso = s.match(/(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)/);
-      if (iso && +iso[1] > 1995) return { wall: Date.UTC(+iso[1], iso[2] - 1, +iso[3], +iso[4], +iso[5], +iso[6]), src: 'meta' };
+      if (iso && +iso[1] > 1995) return { wall: Date.UTC(+iso[1], iso[2] - 1, +iso[3], +iso[4], +iso[5], +iso[6]), src: 'meta', kind };
       const i = s.indexOf('mvhd');
       if (i > 0) {
         const dv = new DataView(buf, i + 4), v = dv.getUint8(0);
         const secs = v === 1 ? dv.getUint32(4) * 2 ** 32 + dv.getUint32(8) : dv.getUint32(4);
         const ms = (secs - 2082844800) * 1000;
-        if (secs > 0 && ms > Date.UTC(1995, 0, 1) && ms < Date.now() + 864e5) return { wall: wallOf(ms), src: 'meta' };
+        if (secs > 0 && ms > Date.UTC(1995, 0, 1) && ms < Date.now() + 864e5) return { wall: wallOf(ms), src: 'meta', kind };
       }
-      return null;
+      return kind ? { wall: wallOf(f.lastModified || Date.now()), src: 'file', kind } : null;
     }
     pos += size;
   }
   return null;
 }
 async function mediaDate(f) {
+  const shot = /screen ?shot|screenshot|screen recording|screenrecording|^RPReplay/i.test(f.name) || /\.png$/i.test(f.name) || f.type === 'image/png';
+  if (shot) return { wall: wallOf(f.lastModified || Date.now()), src: 'file', kind: /\.(png|jpe?g|heic)$/i.test(f.name) || /^image/.test(f.type) ? 'screenshot' : 'screen' };
   try {
     if (/^image\//.test(f.type) || /\.(jpe?g|hei[cf]|png|webp|avif|dng)$/i.test(f.name)) {
       const m = latin1(await f.slice(0, 262144).arrayBuffer()).match(/(\d{4}):(\d\d):(\d\d) (\d\d):(\d\d):(\d\d)/);
@@ -221,7 +226,7 @@ function showAuto(opt) {
       ${isTouch ? '' : `<button id="auDir">📁 ${rollHandle ? 'Choose a different folder' : 'Choose a folder (your albums)'}</button>`}
       ${have ? `<button id="auHave">Use my ${have} imported clip${have > 1 ? 's' : ''}</button>` : ''}
     </div>
-    <div class="hint auTip">${isTouch ? `iPhone: Photos opens — tap <b>Select</b> and slide your finger across that week. <b>A whole album:</b> tap <b>Albums</b> → ${o.albumAsk ? '“' + esc(o.albumAsk) + '”' : 'your album'} → <b>Select</b> → slide across them all. Pick as many as you like — PCAM mines the best ones. ` : 'Pick the clips, or the folder your albums are in (each sub-folder is an album — e.g. a Photos export, your phone\'s DCIM folder or an SD card). PCAM remembers it. '}PCAM checks the date each one was filmed and only uses the ones from your dates. Your clips stay on your device.</div>`;
+    <div class="hint auTip">${isTouch ? `iPhone: Photos opens — tap Select and slide your finger across that week. <b>A whole album:</b> tap <b>Albums</b> → ${o.albumAsk ? '“' + esc(o.albumAsk) + '”' : 'your album'} → <b>Select</b> → slide across them all. Pick as many as you like — PCAM mines the best ones. ` : 'Pick the clips, or the folder your albums are in (each sub-folder is an album — e.g. a Photos export, your phone\'s DCIM folder or an SD card). PCAM remembers it. '}PCAM checks the date each one was filmed and only uses the ones from your dates. Your clips stay on your device.</div>`;
   const keep = () => { autoOpt.script = $('#auScript').value.trim() || null; autoOpt.showScript = $('#auShow').checked; autoOpt.voice = $('#auVoice').checked; autoOpt.len = +$('#auLen').value; autoOpt.aspect = $('#auAsp').value; autoOpt.title = $('#auTitle').value.trim() || null; const f = dOut($('#auFrom').value), t = dOut($('#auTo').value, true); autoOpt.range = f || t ? { from: f ?? dayStart(1990, 0, 1), to: t ?? dayEnd(...todayParts()), label: rangeLabel(f ?? t, t ?? dayEnd(...todayParts())) } : null; };
   box.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { keep(); const lenWasDefault = autoOpt.len === AUTO_TYPES[autoOpt.type].len; autoOpt.type = b.dataset.t; if (lenWasDefault) autoOpt.len = null; showAuto(); });
   box.querySelectorAll('[data-q]').forEach(b => b.onclick = () => { const r = quickRanges()[+b.dataset.q][1]; $('#auFrom').value = r ? dIn(r[0]) : ''; $('#auTo').value = r ? dIn(r[1]) : ''; });
@@ -402,10 +407,12 @@ function mineBest(cands, want, pick) {
   const days = new Map(); cands.forEach(x => days.set(Math.floor(x.wall / 864e5), 0));
   const cap = days.size > 1 ? Math.ceil(want / days.size) + 1 : Infinity, out = [];
   const dup = x => out.some(y => sigDist(x.scan.sig, y.scan.sig) < .035 && Math.abs(x.wall - y.wall) < 9e5);
+  mineBest.dups = 0;
   const ranked = cands.slice().sort((a, b) => b.score - a.score);
   for (const pass of [0, 1]) for (const x of ranked) {
     if (out.length >= want) break;
-    if (out.includes(x) || dup(x)) continue;
+    if (out.includes(x)) continue;
+    if (dup(x)) { if (pass === 0) mineBest.dups++; continue; }
     const dk = Math.floor(x.wall / 864e5);
     if (pass === 0 && days.get(dk) >= cap) continue;
     out.push(x); days.set(dk, days.get(dk) + 1);
@@ -435,7 +442,7 @@ async function buildAuto(items, opts = {}) {
   // 1. when was each one filmed?
   busy(`Reading the dates of ${items.length} clip${items.length > 1 ? 's' : ''}…`);
   let i = 0;
-  for (const it of items) { if (it.wall == null) { const d = it.asset && it.asset.taken ? { wall: it.asset.taken, src: it.asset.takenSrc } : await mediaDate(it.file); it.wall = d.wall; it.src = d.src; } if (++i % 20 === 0) busy(`Reading dates… ${i}/${items.length}`); }
+  for (const it of items) { if (it.wall == null) { const d = it.asset && it.asset.taken ? { wall: it.asset.taken, src: it.asset.takenSrc } : await mediaDate(it.file); it.wall = d.wall; it.src = d.src; it.kind = d.kind; } if (++i % 20 === 0) busy(`Reading dates… ${i}/${items.length}`); }
   const known = items.filter(x => x.src === 'meta').length;
   let pool = items;
   if (o.range) {
@@ -448,6 +455,9 @@ async function buildAuto(items, opts = {}) {
       else pool = items;
     }
   }
+  // not filmed on a camera: screenshots and screen recordings don't belong in a recap
+  const skip = { screenshot: 0, screen: 0, dark: 0, tiny: 0, dup: 0 };
+  { const keep = pool.filter(x => { if (x.asset || (x.kind !== 'screenshot' && x.kind !== 'screen')) return true; skip[x.kind]++; return false; }); if (keep.length) pool = keep; else skip.screenshot = skip.screen = 0; }
   if (o.albums && o.albums.length && pool.some(x => x.album != null)) { const inA = pool.filter(x => o.albums.includes(x.album)); if (inA.length) pool = inA; }
   pool.sort((a, b) => a.wall - b.wall || natKey(a.file.name).localeCompare(natKey(b.file.name)));
   // 2. how many clips do we need?
@@ -463,6 +473,8 @@ async function buildAuto(items, opts = {}) {
       cands[k].scan = await quickScan(cands[k], pts); seen.push(cands[k]);
     }
     busyStop(false);
+    const usable = seen.filter(x => { const m = x.scan.moments; if (m.length && m.every(q => q.light < .07)) { skip.dark++; return false; } if (x.scan.dur && x.scan.dur < .8 && !isImgFile(x.file)) { skip.tiny++; return false; } return true; });
+    if (usable.length >= Math.min(want, 3)) seen.splice(0, seen.length, ...usable); else skip.dark = skip.tiny = 0;
     chosen = mineBest(seen.length >= want ? seen : seen.concat(cands.filter(x => !seen.includes(x)).slice(0, want - seen.length).map(x => ({ ...x, scan: { dur: 0, sig: null, moments: [{ t: 1, motion: .1, light: .5 }] } }))), want, P.pick);
   }
   const loaded = [];
@@ -480,9 +492,13 @@ async function buildAuto(items, opts = {}) {
     x.score = momentScore(x.best, P.pick);
   }
   busy(false);
+  // pocket / lens-covered clips (black all the way through) don't belong, if there's enough else
+  const darkOnes = loaded.filter(x => x.moments.length && x.moments.every(q => q.light < .07));
+  if (darkOnes.length && loaded.length - darkOnes.length >= 3) { darkOnes.forEach(x => loaded.splice(loaded.indexOf(x), 1)); if (typeof skip !== 'undefined') skip.dark += darkOnes.length; }
   // 4. keep the best clip from each stretch of time, in the order they were filmed
   const picked = bestPerBucket(loaded, need);
-  return assemble(picked, o, P, L, { known, from: items.length, inRange: pool.length });
+  skip.dup = mineBest.dups || 0; mineBest.dups = 0;
+  return assemble(picked, o, P, L, { known, from: items.length, inRange: pool.length, skip, checked: chosen.length < pool.length ? Math.min(pool.length, 240) : 0 });
 }
 // evenly spaced over the timeline, so a week-long shoot shows every day
 function spread(list, n, seed) {
@@ -558,7 +574,9 @@ function assemble(picked, o, P, L, info) {
   const n = picked.length, secs = Math.round(t);
   const days = new Set(picked.map(x => Math.floor(x.wall / 864e5))).size;
   const short = secs < L * .75 ? ` You had enough footage for ${secs}s of the ${L}s asked for — pick more clips (or a longer date range) for a longer one.` : '';
-  return `✦ Made a ${secs}s ${P.label.toLowerCase()} video from ${n} clip${n > 1 ? 's' : ''}${o.range && info.known ? ` filmed ${o.range.label}` : ''}${days > 1 && info.known ? ` (${days} days)` : ''}. Play it! Type “remix” for a different cut, “make it 30 seconds”, or Undo to go back.` + (!info.known && info.from > 1 ? ' (Your phone didn\'t share filming dates, so clips are in the order you picked them.)' : '') + short;
+  const sk = info.skip || {}, skips = [sk.screenshot && `${sk.screenshot} screenshot${sk.screenshot > 1 ? 's' : ''}`, sk.screen && `${sk.screen} screen recording${sk.screen > 1 ? 's' : ''}`, sk.dark && `${sk.dark} dark/pocket clip${sk.dark > 1 ? 's' : ''}`, sk.tiny && `${sk.tiny} too-short clip${sk.tiny > 1 ? 's' : ''}`, sk.dup && `${sk.dup} near-duplicate${sk.dup > 1 ? 's' : ''}`].filter(Boolean);
+  const how = info.from > n ? ` Checked ${info.from} clip${info.from > 1 ? 's' : ''}${o.range && info.known && info.inRange < info.from ? ` — ${info.inRange} from your dates` : ''}${skips.length ? `; skipped ${skips.join(', ')}` : ''}; used the best ${n}.` : '';
+  return `✦ Made a ${secs}s ${P.label.toLowerCase()} video from ${n} clip${n > 1 ? 's' : ''}${o.range && info.known ? ` filmed ${o.range.label}` : ''}${days > 1 && info.known ? ` (${days} days)` : ''}. Play it! Type “remix” for a different cut, “make it 30 seconds”, or Undo to go back.${how}` + (!info.known && info.from > 1 ? ' (Your phone didn\'t share filming dates, so clips are in the order you picked them.)' : '') + short;
 }
 const voiceSecs = sc => sc.split('\n').map(x => x.trim()).filter(Boolean).reduce((n, l) => n + l.split(/\s+/).length / 2.6 + .25, 0);
 function autoText(preset, text, start, end, extra) {
@@ -607,6 +625,10 @@ CMDS.unshift(
     if (p.source === 'imported') { const it = Object.values(assets).filter(a => !a.missing && a.type !== 'audio' && a.file).map(a => ({ asset: a, file: a.file })); if (it.length) { runAuto(it); return `Making a ${AUTO_TYPES[autoOpt.type].label.toLowerCase()} video from your imported clips…`; } }
     showAuto();
     const P = AUTO_TYPES[autoOpt.type];
+    if (isTouch && p.source === 'roll' && !p.album) {
+      $('#autoFiles').value = ''; $('#autoFiles').click();
+      return `${P.emoji} ${P.label}${p.range ? ', filmed ' + p.range.label : ''} — Photos is open: ${p.range ? 'scroll to ' + fmtDay(p.range.from) + ', ' : ''}tap Select and slide your finger across ${p.range ? 'to ' + fmtDay(p.range.to) : 'the clips'}. Grab extra if it's easier — PCAM drops anything outside your dates and anything that doesn't belong (screenshots, screen recordings, pocket clips, repeats), then picks the best.`;
+    }
     if (p.album) return `${P.emoji} ${P.label} from your “${p.album}” album — ${isTouch ? 'tap 📷, then Albums → ' + p.album + ' → Select and slide across them all.' : 'tap 📁 and choose the folder with your albums.'}`;
     return `${P.emoji} ${P.label}${p.mods.length ? ' (' + p.mods.map(m => ({ cine: 'cinematic', mono: 'black & white', vhs: 'vintage' })[m]).join(', ') + ')' : ''}${p.range ? ', filmed ' + p.range.label : ''}${p.len ? `, ${p.len}s` : ''} — tap 📷 Choose from camera roll${isTouch ? '' : ' (or a folder)'} and PCAM does the rest.`;
   }],
