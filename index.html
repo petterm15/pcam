@@ -24,7 +24,7 @@ button:disabled{opacity:.35;cursor:default}
 button.acc{background:#fff;border-color:#fff;color:#000;font-weight:700}
 button.acc:hover{background:#d9d9d9}
 button.small{padding:3px 7px;font-size:12px}
-select,input[type=text],input[type=number],textarea{background:#000;border:1px solid var(--line);border-radius:6px;padding:5px 7px;width:100%}
+select,input:not([type]),input[type=text],input[type=number],input[type=date],textarea{background:#000;border:1px solid var(--line);border-radius:6px;padding:5px 7px;width:100%}
 input[type=color]{width:34px;height:26px;border:1px solid var(--line);border-radius:6px;background:none;padding:0}
 input[type=range]{width:100%;accent-color:var(--acc)}
 #app{display:grid;grid-template-rows:46px 1fr var(--tlh,230px);grid-template-columns:minmax(0,1fr);height:100vh;width:100%}
@@ -57,6 +57,15 @@ h3:first-child{margin-top:0}
 #timeline{background:var(--panel);border-top:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
 #tlbar{display:flex;gap:6px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--line)}
 #tlbar .sp{flex:1}
+#autoBg{position:fixed;inset:0;z-index:150;background:rgba(0,0,0,.7);display:none;align-items:center;justify-content:center;padding:16px}#autoBg.on{display:flex}
+#autoBox{position:relative;background:#0d0d0d;border:1px solid #444;border-radius:14px;padding:20px;width:min(520px,100%);max-height:calc(100dvh - 32px);overflow:auto;box-shadow:0 20px 60px #000}
+#autoBox h2{margin:0 0 6px;font-size:18px}#autoBox h3{margin:14px 0 6px}#autoBox .cx{position:absolute;top:12px;right:12px}#autoBox label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--dim);flex:1}
+.auTypes,.auQuick{display:flex;flex-wrap:wrap;gap:6px}.auTypes button.on{background:#fff;color:#000}.auQuick{margin:6px 0 10px}.auQuick button{font-size:11px;padding:4px 8px}
+.auDates{align-items:center;gap:8px}.auDates input{flex:1;min-width:0}.auOpts{gap:10px;margin-bottom:8px}
+.auGo{display:flex;flex-direction:column;gap:8px;margin-top:14px}.auGo button{padding:12px;font-size:15px}.auTip{margin-top:10px}
+input[type=date]{color-scheme:dark}#autoBox details{margin-top:4px}#autoBox summary{cursor:pointer;color:var(--dim);font-size:12px;padding:6px 0}
+@media (max-width:820px){.auTypes button{font-size:12px;padding:5px 8px}#autoBox{padding:16px}#autoBox h3{margin:10px 0 5px}}
+#bAuto{white-space:nowrap}@media (max-width:820px){#bAuto span{display:none}}
 #selBar{display:none;gap:6px;align-items:center;padding:5px 10px;border-bottom:1px solid var(--line);background:#1c1c1c;overflow-x:auto;scrollbar-width:none}#selBar>*{flex:none}#selBar .sb{font-size:12px;white-space:nowrap}
 button.danger{border-color:#ff453a;color:#ff6b61}button.danger:disabled{opacity:.4}#bSelect.on,#ordSel.on{background:#fff;color:#000}
 body.selMode #tlscroll .blk.clip{cursor:pointer}body.selMode #tlscroll .blk.clip.sel{outline:2px solid #fff;outline-offset:-2px}
@@ -438,22 +447,23 @@ button.dots{flex:none;font-size:16px;line-height:1;padding:4px 9px;margin-left:a
 </div></div>
 <div id="busy"><div id="busyText">Working…</div></div>
 
-<script src="app.js?v=35"></script>
-<script src="commands.js?v=35"></script>
-<script src="layers.js?v=35"></script>
-<script src="sfx.js?v=35"></script>
-<script src="grade.js?v=35"></script>
-<script src="extras.js?v=35"></script>
-<script src="more.js?v=35"></script>
-<script src="view.js?v=35"></script>
-<script src="media.js?v=35"></script>
-<script src="cloud.js?v=35"></script>
-<script src="render.js?v=35"></script>
-<script src="pro.js?v=35"></script>
-<script src="ui.js?v=35"></script>
-<script src="help.js?v=35"></script>
-<script src="edits.js?v=35"></script>
-<script src="select.js?v=35"></script>
+<script src="app.js?v=36"></script>
+<script src="commands.js?v=36"></script>
+<script src="layers.js?v=36"></script>
+<script src="sfx.js?v=36"></script>
+<script src="grade.js?v=36"></script>
+<script src="extras.js?v=36"></script>
+<script src="more.js?v=36"></script>
+<script src="view.js?v=36"></script>
+<script src="media.js?v=36"></script>
+<script src="cloud.js?v=36"></script>
+<script src="render.js?v=36"></script>
+<script src="pro.js?v=36"></script>
+<script src="ui.js?v=36"></script>
+<script src="help.js?v=36"></script>
+<script src="edits.js?v=36"></script>
+<script src="select.js?v=36"></script>
+<script src="auto.js?v=36"></script>
 <script>
   // phone layout tabs
   document.getElementById('app').appendChild(document.getElementById('mtabs'));
