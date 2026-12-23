@@ -255,7 +255,8 @@ public class PcamPhotosPlugin: CAPPlugin, CAPBridgedPlugin {
         let safe = a.localIdentifier.replacingOccurrences(of: "/", with: "_")
         let url = dir.appendingPathComponent(safe + "-" + r.originalFilename)
         let done = {
-            let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.intValue ?? 0
+            // file size via resource values (no "required reason" API, so no privacy-manifest entry needed)
+            let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
             call.resolve(["path": url.absoluteString, "name": r.originalFilename, "size": size, "type": r.uniformTypeIdentifier])
         }
         if FileManager.default.fileExists(atPath: url.path) { done(); return }
