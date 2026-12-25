@@ -3,7 +3,7 @@
 'use strict';
 
 // The Google Cloud “OAuth client ID” for PCAM (a public value; it only says which app is asking).
-const GOOGLE_CLIENT_ID_DEFAULT = '';
+const GOOGLE_CLIENT_ID_DEFAULT = '891269788141-tm59c749fbng360daoo28itfdlbsedts.apps.googleusercontent.com';
 const GD_SCOPE = 'https://www.googleapis.com/auth/drive.file';   // only files PCAM itself creates — PCAM can't see anything else in your Drive
 const GAPI = 'https://www.googleapis.com';
 
